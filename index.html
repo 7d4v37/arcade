@@ -757,6 +757,168 @@
     25% { transform: translateX(-4px); }
     75% { transform: translateX(4px); }
   }
+
+  /* ---- Cipher Quest ---- */
+  .cq-board {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+  }
+  .cq-card {
+    width: 42px;
+    height: 50px;
+    border-radius: 10px;
+    background: var(--bg-mid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid transparent;
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: 20px;
+    color: var(--cream);
+  }
+  .cq-card.locked { cursor: pointer; background: var(--panel); }
+  .cq-card.locked.selected { border-color: var(--sun); }
+  .cq-cipherkey {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: center;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+  .cq-cipherkey-cell {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: var(--bg-mid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 800;
+    font-size: 12px;
+    color: var(--cream-dim);
+  }
+  .cq-cipherkey-cell.unlocked {
+    background: rgba(61, 220, 151, 0.15);
+    border: 1px solid var(--mint);
+    color: var(--cream);
+  }
+
+  /* ---- Dungeon Crawl ---- */
+  .dg-shape-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .dg-shape-card {
+    width: 150px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 3px solid transparent;
+    cursor: pointer;
+    text-align: center;
+  }
+  .dg-shape-card.active { border-color: var(--sun); }
+  .dg-shape-icon { display: flex; justify-content: center; }
+  .dg-shape-name {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    margin-top: 8px;
+  }
+  .dg-shape-desc {
+    font-size: 12px;
+    color: var(--cream-dim);
+    margin-top: 4px;
+    line-height: 1.3;
+  }
+  .dg-color-row {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+  }
+  .dg-color-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: 4px solid transparent;
+    cursor: pointer;
+  }
+  .dg-color-btn.active { border-color: var(--cream); transform: scale(1.08); }
+  .dg-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .dg-preview-name {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: 18px;
+  }
+  .dg-preview-detail {
+    font-size: 13px;
+    color: var(--cream-dim);
+    text-align: center;
+  }
+
+  /* ---- Robo Route ---- */
+  .rr-queue {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    flex-wrap: wrap;
+    min-height: 40px;
+    align-items: center;
+  }
+  .rr-slot {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 2px dashed var(--panel-edge);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--cream-dim);
+  }
+  .rr-slot.filled {
+    border-style: solid;
+    border-color: var(--cream-dim);
+    color: var(--cream);
+  }
+  .rr-slot.success {
+    border-style: solid;
+    border-color: var(--mint);
+    box-shadow: 0 0 0 2px var(--mint);
+    color: var(--bg-deep);
+    background: var(--mint);
+  }
+  .rr-slot.blocked {
+    border-style: solid;
+    border-color: var(--coral);
+    box-shadow: 0 0 0 2px var(--coral);
+    color: var(--bg-deep);
+    background: var(--coral);
+  }
+  .rr-slot.collision {
+    border-style: solid;
+    border-color: var(--grape);
+    box-shadow: 0 0 0 2px var(--grape);
+    color: var(--cream);
+    background: var(--grape);
+  }
 </style>
 </head>
 <body>
@@ -791,6 +953,10 @@ const GAMES = [
   { id: 'cardmatch',   name: 'Card Match',       icon: '🃏', color: 'grape',     ready: true, init: initCardMatch },
   { id: 'spotit',      name: 'Spot It',          icon: '🔍', color: 'sky',       ready: true, init: initSpotIt },
   { id: 'subitize',    name: 'Subitize',         icon: '🔢', color: 'mint',      ready: true, init: initSubitize },
+  { id: 'cipherquest', name: 'Cipher Quest',     icon: '🔐', color: 'grape',     ready: true, init: initCipherQuest },
+  { id: 'mazerunner',  name: 'Maze Runner',      icon: '🧭', color: 'sky',       ready: true, init: initMazeRunner },
+  { id: 'dungeoncrawl', name: 'Dungeon Crawl',   icon: '🏰', color: 'tangerine', ready: true, init: initDungeonCrawl },
+  { id: 'roboroute',   name: 'Robo Route',       icon: '🤖', color: 'mint',      ready: true, init: initRoboRoute },
 ];
 
 const COLOR_VARS = {
@@ -4268,6 +4434,2126 @@ function initSubitize(container) {
 
   setDifficulty('easy');
   updateStats();
+}
+
+/* =========================================================
+   CIPHER QUEST
+   A hangman-style word game (reusing the Fish Sticks grade
+   word banks and strike counts) where letters are hidden
+   behind a substitution cipher instead of being guessed
+   directly. One cipher (a random mapping of A-Z to colored
+   shapes, reusing Pattern Game's shape/color system) is
+   generated per session and persists across a run of 5 words,
+   so cracking a symbol in an early word keeps paying off in
+   every word after it.
+
+   Two separate resources, deliberately kept distinct:
+   - Strikes (per word, scaled by grade like Fish Sticks) are
+     the risk side: guess a symbol's letter wrong and you lose
+     one; run out and the word's answer is revealed for you.
+   - Coins are the reward side: earn one for every correct
+     guess, and spend them any time on a safe "Buy Hint" that
+     reveals a random locked symbol in the current word with
+     no strike risk at all.
+   ========================================================= */
+const CQ_SESSION_WORDS_BY_GRADE = { kindergarten: 6, grade1: 5, grade2: 4, grade3: 3, grade4: 2, grade5: 1 };
+const CQ_STARTING_COINS_BY_GRADE = { kindergarten: 3, grade1: 3, grade2: 2, grade3: 2, grade4: 1, grade5: 1 };
+const CQ_HINT_COST = 1;
+const CQ_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+function initCipherQuest(container) {
+  let grade = 'kindergarten';
+  let cipher;
+  let unlockedLetters, unlockedSymbols, wrongGuesses;
+  let coins, strikesLeft, maxStrikes;
+  let sessionWordCount, usedWords, wordsPlayed, currentWord;
+  let selectedSymbolKey, wordActive;
+
+  const wrap = document.createElement('div');
+
+  const gradeRow = document.createElement('div');
+  gradeRow.className = 'chip-toggle';
+  const gradeBtns = {};
+  Object.keys(WORD_BANKS).forEach(key => {
+    const btn = makeChip(GRADE_LABELS[key], () => setGrade(key));
+    gradeBtns[key] = btn;
+    gradeRow.appendChild(btn);
+  });
+  wrap.appendChild(gradeRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const subStatus = document.createElement('div');
+  subStatus.className = 'fish-subtext';
+  panel.appendChild(subStatus);
+
+  const boardEl = document.createElement('div');
+  boardEl.className = 'cq-board';
+  panel.appendChild(boardEl);
+
+  const keyboardEl = document.createElement('div');
+  keyboardEl.className = 'fish-keyboard';
+  panel.appendChild(keyboardEl);
+  const keyBtns = {};
+  const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  KEY_ROWS.forEach(row => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'fish-row';
+    row.split('').forEach(letter => {
+      const upper = letter.toUpperCase();
+      const btn = document.createElement('button');
+      btn.className = 'key-btn';
+      btn.textContent = upper;
+      btn.addEventListener('click', () => guessLetter(upper));
+      keyBtns[upper] = btn;
+      rowEl.appendChild(btn);
+    });
+    keyboardEl.appendChild(rowEl);
+  });
+
+  const hintBtn = document.createElement('button');
+  hintBtn.className = 'chip-btn';
+  hintBtn.addEventListener('click', buyHint);
+  panel.appendChild(hintBtn);
+
+  const nextBtn = document.createElement('button');
+  nextBtn.className = 'primary-btn';
+  nextBtn.style.display = 'none';
+  nextBtn.addEventListener('click', advanceWord);
+  panel.appendChild(nextBtn);
+
+  const cipherKeyLabel = document.createElement('div');
+  cipherKeyLabel.className = 'fish-subtext';
+  cipherKeyLabel.textContent = 'Cracked Letters';
+  panel.appendChild(cipherKeyLabel);
+
+  const cipherKeyEl = document.createElement('div');
+  cipherKeyEl.className = 'cq-cipherkey';
+  panel.appendChild(cipherKeyEl);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function symbolMarkup(shapeId, hex, size) {
+    const shape = PG_SHAPE_MARKUP[shapeId].replace('/>', ` fill="${hex}"/>`);
+    return `<svg viewBox="0 0 100 100" width="${size}" height="${size}">${shape}</svg>`;
+  }
+
+  function generateCipher() {
+    const combos = [];
+    PG_SHAPES.forEach(shape => PG_COLORS.forEach(c => combos.push({ shape, color: c.id, hex: c.hex })));
+    const chosen = shuffle(combos).slice(0, 26);
+    const letterToSymbol = {}, symbolToLetter = {};
+    CQ_ALPHABET.forEach((letter, i) => {
+      const sym = chosen[i];
+      letterToSymbol[letter] = sym;
+      symbolToLetter[sym.shape + '_' + sym.color] = letter;
+    });
+    return { letterToSymbol, symbolToLetter };
+  }
+
+  function symbolKeyFor(letter) {
+    const s = cipher.letterToSymbol[letter];
+    return s.shape + '_' + s.color;
+  }
+
+  function setGrade(g) {
+    grade = g;
+    Object.entries(gradeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === g));
+    newSession();
+  }
+
+  function newSession() {
+    cipher = generateCipher();
+    unlockedLetters = new Set();
+    unlockedSymbols = new Set();
+    wrongGuesses = new Map();
+    coins = CQ_STARTING_COINS_BY_GRADE[grade];
+    maxStrikes = GRADE_MAX_WRONG[grade];
+    sessionWordCount = CQ_SESSION_WORDS_BY_GRADE[grade];
+    usedWords = new Set();
+    wordsPlayed = 0;
+    renderCipherKey();
+    startWord();
+  }
+
+  // Picks a word not yet used this session that still has at least one
+  // letter not already cracked, checked fresh against the current
+  // unlockedLetters (which only grows as the session progresses, so this
+  // can't be decided up front when the session starts). Falls back to
+  // ignoring that constraint only if every remaining word is somehow
+  // already fully cracked.
+  function pickWord() {
+    const bank = WORD_BANKS[grade];
+    const available = bank.filter(w => !usedWords.has(w));
+    const withLockedLetter = available.filter(w => w.toUpperCase().split('').some(l => !unlockedLetters.has(l)));
+    const pool = withLockedLetter.length ? withLockedLetter : (available.length ? available : bank);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function startWord() {
+    const word = pickWord();
+    usedWords.add(word);
+    currentWord = word.toUpperCase();
+    wordsPlayed++;
+    strikesLeft = maxStrikes;
+    selectedSymbolKey = null;
+    wordActive = true;
+    Object.values(keyBtns).forEach(btn => { btn.disabled = false; btn.classList.remove('correct', 'wrong'); });
+    nextBtn.style.display = 'none';
+    updateStatus();
+    renderBoard();
+    updateKeyboardState();
+    updateHintBtn();
+    checkWordSolved();
+  }
+
+  function updateStatus() {
+    status.textContent = `Word ${wordsPlayed} of ${sessionWordCount} — click a symbol, then guess its letter!`;
+    subStatus.textContent = `Strikes left: ${strikesLeft} | Coins: ${coins}`;
+  }
+
+  function renderCipherKey() {
+    cipherKeyEl.innerHTML = '';
+    const cracked = CQ_ALPHABET.filter(letter => unlockedLetters.has(letter));
+    if (cracked.length === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'fish-subtext';
+      hint.textContent = 'None yet — crack a symbol to add it here!';
+      cipherKeyEl.appendChild(hint);
+      return;
+    }
+    cracked.forEach(letter => {
+      const cell = document.createElement('div');
+      cell.className = 'cq-cipherkey-cell unlocked';
+      cell.textContent = letter;
+      cipherKeyEl.appendChild(cell);
+    });
+  }
+
+  function renderBoard() {
+    boardEl.innerHTML = '';
+    currentWord.split('').forEach(letter => {
+      const skey = symbolKeyFor(letter);
+      const card = document.createElement('div');
+      card.className = 'cq-card';
+      if (unlockedSymbols.has(skey)) {
+        card.textContent = letter;
+      } else {
+        card.classList.add('locked');
+        if (skey === selectedSymbolKey) card.classList.add('selected');
+        const sym = cipher.letterToSymbol[letter];
+        card.innerHTML = symbolMarkup(sym.shape, sym.hex, 26);
+        card.addEventListener('click', () => selectSymbol(skey));
+      }
+      boardEl.appendChild(card);
+    });
+  }
+
+  function selectSymbol(skey) {
+    if (!wordActive) return;
+    selectedSymbolKey = skey;
+    renderBoard();
+    updateKeyboardState();
+  }
+
+  function updateKeyboardState() {
+    const wrongSet = selectedSymbolKey ? (wrongGuesses.get(selectedSymbolKey) || new Set()) : new Set();
+    CQ_ALPHABET.forEach(letter => {
+      const btn = keyBtns[letter];
+      const alreadyUnlocked = unlockedLetters.has(letter);
+      const triedWrong = wrongSet.has(letter);
+      btn.disabled = !wordActive || !selectedSymbolKey || alreadyUnlocked || triedWrong;
+      btn.classList.toggle('correct', alreadyUnlocked);
+      btn.classList.toggle('wrong', triedWrong);
+    });
+  }
+
+  function guessLetter(letter) {
+    if (!wordActive || !selectedSymbolKey) return;
+    const skey = selectedSymbolKey;
+    if (cipher.symbolToLetter[skey] === letter) {
+      unlockedSymbols.add(skey);
+      unlockedLetters.add(letter);
+      coins++;
+      selectedSymbolKey = null;
+      renderCipherKey();
+      if (checkWordSolved()) { updateHintBtn(); return; }
+    } else {
+      strikesLeft--;
+      if (!wrongGuesses.has(skey)) wrongGuesses.set(skey, new Set());
+      wrongGuesses.get(skey).add(letter);
+      if (strikesLeft <= 0) { loseWord(); return; }
+    }
+    updateStatus();
+    renderBoard();
+    updateKeyboardState();
+    updateHintBtn();
+  }
+
+  function checkWordSolved() {
+    const solved = currentWord.split('').every(l => unlockedSymbols.has(symbolKeyFor(l)));
+    if (solved) {
+      wordActive = false;
+      status.textContent = 'Cracked it! 🎉';
+      subStatus.textContent = `Strikes left: ${strikesLeft} | Coins: ${coins}`;
+      renderBoard();
+      showNextOrEnd();
+    }
+    return solved;
+  }
+
+  function loseWord() {
+    currentWord.split('').forEach(l => {
+      const skey = symbolKeyFor(l);
+      unlockedSymbols.add(skey);
+      unlockedLetters.add(l);
+    });
+    renderCipherKey();
+    wordActive = false;
+    status.textContent = `Out of strikes! The word was "${currentWord}".`;
+    subStatus.textContent = `Coins: ${coins}`;
+    renderBoard();
+    updateKeyboardState();
+    showNextOrEnd();
+  }
+
+  function showNextOrEnd() {
+    nextBtn.textContent = wordsPlayed >= sessionWordCount ? 'New Session' : 'Next Word';
+    nextBtn.style.display = '';
+  }
+
+  function advanceWord() {
+    if (wordsPlayed >= sessionWordCount) {
+      newSession();
+    } else {
+      startWord();
+    }
+  }
+
+  function buyHint() {
+    if (!wordActive || coins < CQ_HINT_COST) return;
+    const lockedLetters = [...new Set(currentWord.split(''))].filter(l => !unlockedSymbols.has(symbolKeyFor(l)));
+    if (lockedLetters.length === 0) return;
+    coins -= CQ_HINT_COST;
+    const letter = lockedLetters[Math.floor(Math.random() * lockedLetters.length)];
+    unlockedSymbols.add(symbolKeyFor(letter));
+    unlockedLetters.add(letter);
+    renderCipherKey();
+    if (checkWordSolved()) { updateHintBtn(); return; }
+    updateStatus();
+    renderBoard();
+    updateKeyboardState();
+    updateHintBtn();
+  }
+
+  function updateHintBtn() {
+    const lockedLetters = wordActive
+      ? [...new Set(currentWord.split(''))].filter(l => !unlockedSymbols.has(symbolKeyFor(l)))
+      : [];
+    hintBtn.textContent = `Buy Hint (${CQ_HINT_COST} coin)`;
+    hintBtn.disabled = !wordActive || coins < CQ_HINT_COST || lockedLetters.length === 0;
+  }
+
+  setGrade('kindergarten');
+}
+
+/* =========================================================
+   MAZE RUNNER (core version)
+   A true perfect maze (recursive backtracking - a spanning
+   tree, so there is exactly one path between any two cells,
+   with genuine dead ends and no shortcut loops) at every
+   difficulty. Difficulty controls maze size. This is the base
+   version - breadcrumbs, fog of war, minimap, hints, and an
+   icon picker will be layered on in later passes.
+   ========================================================= */
+const MZ_DIFFICULTY = {
+  easy:   { W: 10, H: 8,  BLOCK: 30, STREET: 12 },
+  medium: { W: 14, H: 10, BLOCK: 24, STREET: 10 },
+  hard:   { W: 18, H: 13, BLOCK: 20, STREET: 8 },
+};
+
+function initMazeRunner(container) {
+  let difficulty = 'easy';
+  let W, H, BLOCK, STREET, DW, DH, colSizes, rowSizes, colX, rowY, SIZE_W, SIZE_H;
+  let START, GOAL, openEdges, display;
+  let player, moves, gameOver;
+  let breadcrumbsOn = true, fogOn = false;
+  let visited, revealed, solutionShown, solutionCells, hintCells, hintTimer;
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const diffBtns = {};
+  ['easy', 'medium', 'hard'].forEach(d => {
+    const btn = makeChip(d[0].toUpperCase() + d.slice(1), () => setDifficulty(d));
+    diffBtns[d] = btn;
+    diffRow.appendChild(btn);
+  });
+  wrap.appendChild(diffRow);
+
+  const optionRow = document.createElement('div');
+  optionRow.className = 'chip-toggle';
+  const breadcrumbsBtn = makeChip('Breadcrumbs: On', toggleBreadcrumbs);
+  breadcrumbsBtn.classList.add('active');
+  const fogBtn = makeChip('Fog of War: Off', toggleFog);
+  optionRow.appendChild(breadcrumbsBtn);
+  optionRow.appendChild(fogBtn);
+  wrap.appendChild(optionRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const stats = document.createElement('div');
+  stats.className = 'maze-stats';
+  panel.appendChild(stats);
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'maze-canvas';
+  const ctx = canvas.getContext('2d');
+  panel.appendChild(canvas);
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+  panel.appendChild(dpad);
+
+  const actionRow = document.createElement('div');
+  actionRow.className = 'chip-toggle';
+  const hintBtn = makeChip('Hint', showHint);
+  const solutionBtn = makeChip('Show Solution', toggleSolution);
+  actionRow.appendChild(hintBtn);
+  actionRow.appendChild(solutionBtn);
+  panel.appendChild(actionRow);
+
+  const newMazeBtn = document.createElement('button');
+  newMazeBtn.className = 'primary-btn';
+  newMazeBtn.textContent = 'New maze';
+  newMazeBtn.addEventListener('click', resetGame);
+  panel.appendChild(newMazeBtn);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => tryMove(dx, dy));
+    return b;
+  }
+
+  function keyHandler(e) {
+    const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (map[e.key]) {
+      e.preventDefault();
+      tryMove(map[e.key][0], map[e.key][1]);
+    }
+  }
+  window.addEventListener('keydown', keyHandler);
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === d));
+    computeGeometry();
+    resetGame();
+  }
+
+  function computeGeometry() {
+    const s = MZ_DIFFICULTY[difficulty];
+    W = s.W; H = s.H; BLOCK = s.BLOCK; STREET = s.STREET;
+    DW = 2 * W + 1; DH = 2 * H + 1;
+    START = { r: 0, c: 0 };
+    GOAL = { r: H - 1, c: W - 1 };
+    colSizes = Array.from({ length: DW }, (_, i) => (i % 2 === 1 ? BLOCK : STREET));
+    rowSizes = Array.from({ length: DH }, (_, i) => (i % 2 === 1 ? BLOCK : STREET));
+    colX = [0];
+    for (let i = 0; i < DW; i++) colX.push(colX[i] + colSizes[i]);
+    rowY = [0];
+    for (let i = 0; i < DH; i++) rowY.push(rowY[i] + rowSizes[i]);
+    SIZE_W = colX[DW]; SIZE_H = rowY[DH];
+    canvas.width = SIZE_W;
+    canvas.height = SIZE_H;
+  }
+
+  function edgeKey(r1, c1, r2, c2) {
+    if (r1 > r2 || (r1 === r2 && c1 > c2)) { [r1, c1, r2, c2] = [r2, c2, r1, c1]; }
+    return `${r1},${c1}-${r2},${c2}`;
+  }
+
+  function shuffledDirs() {
+    const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    for (let i = dirs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
+    }
+    return dirs;
+  }
+
+  // Randomized Prim's algorithm: grows the maze outward from a random
+  // frontier of candidate edges rather than one continuous depth-first
+  // path. This produces many more short dead-end spurs scattered through
+  // the maze instead of a few long, easy-to-trace corridors, which is
+  // what makes wrong turns much less obvious at a glance.
+  function generateMaze() {
+    const inMaze = Array.from({ length: H }, () => Array(W).fill(false));
+    const edges = new Set();
+    const frontier = [];
+
+    function addFrontier(r, c) {
+      shuffledDirs().forEach(([dc, dr]) => {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= H || nc < 0 || nc >= W) return;
+        if (!inMaze[nr][nc]) frontier.push({ r, c, nr, nc });
+      });
+    }
+
+    inMaze[0][0] = true;
+    addFrontier(0, 0);
+
+    while (frontier.length) {
+      const idx = Math.floor(Math.random() * frontier.length);
+      const edge = frontier.splice(idx, 1)[0];
+      if (inMaze[edge.nr][edge.nc]) continue; // already reached via a shorter branch
+      edges.add(edgeKey(edge.r, edge.c, edge.nr, edge.nc));
+      inMaze[edge.nr][edge.nc] = true;
+      addFrontier(edge.nr, edge.nc);
+    }
+    return edges;
+  }
+
+  function buildDisplay() {
+    const disp = Array.from({ length: DH }, () => Array(DW).fill(0));
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        disp[2 * r + 1][2 * c + 1] = 1;
+        if (c + 1 < W && openEdges.has(edgeKey(r, c, r, c + 1))) disp[2 * r + 1][2 * c + 2] = 1;
+        if (r + 1 < H && openEdges.has(edgeKey(r, c, r + 1, c))) disp[2 * r + 2][2 * c + 1] = 1;
+      }
+    }
+    return disp;
+  }
+
+  function canMove(r, c, nr, nc) {
+    if (nr < 0 || nr >= H || nc < 0 || nc >= W) return false;
+    return openEdges.has(edgeKey(r, c, nr, nc));
+  }
+
+  // Reveals a maze cell and everything directly touching it (the 4
+  // connector segments and the 4 neighboring cells, whether or not a wall
+  // separates them) - this is what lets fog of war show "what's one step
+  // in every direction" without giving away anything further away.
+  function revealCell(r, c) {
+    revealed.add(`${2 * r + 1},${2 * c + 1}`);
+
+    // The 4 wall corners touching this cell are always visible, regardless
+    // of what's beyond them.
+    [[2 * r, 2 * c], [2 * r, 2 * c + 2], [2 * r + 2, 2 * c], [2 * r + 2, 2 * c + 2]]
+      .forEach(([rr, cc]) => revealed.add(`${rr},${cc}`));
+
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+      // The connector toward this neighbor - or the maze's outer border
+      // wall, if this cell is on an edge - is always visible; that's what
+      // lets you tell which directions are open. The neighboring cell
+      // itself is only revealed if that connector is actually open (a wall
+      // blocks the view of whatever is behind it), and only exists at all
+      // if it's in bounds.
+      revealed.add(`${2 * r + 1 + dr},${2 * c + 1 + dc}`);
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= H || nc < 0 || nc >= W) return;
+      if (openEdges.has(edgeKey(r, c, nr, nc))) {
+        revealed.add(`${2 * nr + 1},${2 * nc + 1}`);
+      }
+    });
+  }
+
+  function bfsPath(from, to) {
+    const key = (r, c) => `${r},${c}`;
+    const cameFrom = new Map([[key(from.r, from.c), null]]);
+    const queue = [from];
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur.r === to.r && cur.c === to.c) break;
+      [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+        const nr = cur.r + dr, nc = cur.c + dc;
+        if (!canMove(cur.r, cur.c, nr, nc)) return;
+        const k = key(nr, nc);
+        if (cameFrom.has(k)) return;
+        cameFrom.set(k, cur);
+        queue.push({ r: nr, c: nc });
+      });
+    }
+    const path = [];
+    let cur = to;
+    while (cur) {
+      path.unshift(cur);
+      cur = cameFrom.get(key(cur.r, cur.c));
+    }
+    return path;
+  }
+
+  // Builds the set of display-grid positions (intersections + the
+  // connectors between them) covering a path, so a highlighted route
+  // renders as one continuous trail rather than disconnected dots.
+  function pathToDisplayKeys(path) {
+    const keys = new Set();
+    path.forEach((cell, i) => {
+      keys.add(`${2 * cell.r + 1},${2 * cell.c + 1}`);
+      if (i > 0) {
+        const prev = path[i - 1];
+        keys.add(`${prev.r + cell.r + 1},${prev.c + cell.c + 1}`);
+      }
+    });
+    return keys;
+  }
+
+  function toggleBreadcrumbs() {
+    breadcrumbsOn = !breadcrumbsOn;
+    breadcrumbsBtn.textContent = `Breadcrumbs: ${breadcrumbsOn ? 'On' : 'Off'}`;
+    breadcrumbsBtn.classList.toggle('active', breadcrumbsOn);
+    draw();
+  }
+
+  function toggleFog() {
+    fogOn = !fogOn;
+    fogBtn.textContent = `Fog of War: ${fogOn ? 'On' : 'Off'}`;
+    fogBtn.classList.toggle('active', fogOn);
+    draw();
+  }
+
+  function showHint() {
+    if (gameOver) return;
+    const path = bfsPath(player, GOAL);
+    if (path.length <= 1) return;
+    const nextSteps = path.slice(0, Math.min(5, path.length));
+    hintCells = pathToDisplayKeys(nextSteps);
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hintCells = new Set(); draw(); }, 3000);
+    draw();
+  }
+
+  function toggleSolution() {
+    solutionShown = !solutionShown;
+    solutionBtn.textContent = solutionShown ? 'Hide Solution' : 'Show Solution';
+    solutionBtn.classList.toggle('active', solutionShown);
+    updateSolutionOverlay();
+    draw();
+  }
+
+  function updateSolutionOverlay() {
+    if (!solutionShown) { solutionCells = new Set(); return; }
+    const path = bfsPath(player, GOAL);
+    solutionCells = pathToDisplayKeys(path);
+  }
+
+  function tryMove(dx, dy) {
+    if (gameOver) return;
+    const nr = player.r + dy, nc = player.c + dx;
+    if (!canMove(player.r, player.c, nr, nc)) return;
+    player = { r: nr, c: nc };
+    moves++;
+    visited.add(`${nr},${nc}`);
+    revealCell(nr, nc);
+    hintCells = new Set();
+    clearTimeout(hintTimer);
+    updateSolutionOverlay();
+    updateStats();
+    draw();
+    if (player.r === GOAL.r && player.c === GOAL.c) endGame();
+  }
+
+  function updateStats() {
+    stats.textContent = `Moves: ${moves}`;
+  }
+
+  function resetGame() {
+    openEdges = generateMaze();
+    display = buildDisplay();
+    player = { r: START.r, c: START.c };
+    moves = 0;
+    gameOver = false;
+    visited = new Set([`${START.r},${START.c}`]);
+    revealed = new Set();
+    revealCell(START.r, START.c);
+    solutionShown = false;
+    solutionCells = new Set();
+    hintCells = new Set();
+    clearTimeout(hintTimer);
+    solutionBtn.textContent = 'Show Solution';
+    solutionBtn.classList.remove('active');
+    status.textContent = 'Find your way to the flag!';
+    updateStats();
+    draw();
+  }
+
+  function cellCenter(r, c) {
+    return { x: colX[2 * c + 1] + BLOCK / 2, y: rowY[2 * r + 1] + BLOCK / 2 };
+  }
+
+  function endGame() {
+    gameOver = true;
+    status.textContent = `You made it! 🎉 ${moves} moves.`;
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171533';
+    ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+
+    for (let r = 0; r < DH; r++) {
+      for (let c = 0; c < DW; c++) {
+        const key = `${r},${c}`;
+        const x = colX[c], y = rowY[r], w = colSizes[c], h = rowSizes[r];
+        const isRevealed = !fogOn || revealed.has(key);
+        const isHighlighted = solutionCells.has(key) || hintCells.has(key);
+
+        if (!isRevealed && !isHighlighted) {
+          ctx.fillStyle = '#100f24';
+          ctx.fillRect(x, y, w, h);
+          continue;
+        }
+
+        if (display[r][c] === 1) {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(x, y, w, h);
+        } else {
+          ctx.fillStyle = '#2a2560';
+          ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        }
+
+        if (solutionCells.has(key)) {
+          ctx.fillStyle = 'rgba(61, 220, 151, 0.35)';
+          ctx.fillRect(x, y, w, h);
+        } else if (hintCells.has(key)) {
+          ctx.fillStyle = 'rgba(255, 201, 60, 0.4)';
+          ctx.fillRect(x, y, w, h);
+        }
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (breadcrumbsOn) {
+      ctx.fillStyle = 'rgba(253, 251, 247, 0.5)';
+      visited.forEach(key => {
+        const [r, c] = key.split(',').map(Number);
+        if (r === player.r && c === player.c) return;
+        const pos = cellCenter(r, c);
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, BLOCK * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    ctx.font = `${Math.floor(BLOCK * 0.8)}px sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    const goalKey = `${2 * GOAL.r + 1},${2 * GOAL.c + 1}`;
+    if (!fogOn || revealed.has(goalKey) || solutionCells.has(goalKey)) {
+      const goalPos = cellCenter(GOAL.r, GOAL.c);
+      ctx.fillText('🏁', goalPos.x, goalPos.y);
+    }
+
+    const playerPos = cellCenter(player.r, player.c);
+    ctx.fillText('🔵', playerPos.x, playerPos.y);
+  }
+
+  setDifficulty('easy');
+
+  return function cleanup() {
+    clearTimeout(hintTimer);
+    window.removeEventListener('keydown', keyHandler);
+  };
+}
+
+/* =========================================================
+   DUNGEON CRAWL (character creation - part 1)
+   This first pass is just the hero-creation screen: pick a
+   shape (each with a distinct hazard-related ability), pick 2
+   of 3 color powers (which determine both the hero's mixed
+   color and which gate colors they can pass through later),
+   and choose how many levels a run should be. No dungeon
+   gameplay yet - that comes in a future pass. Uses the same
+   colored-SVG-shape rendering approach as Pattern Game and
+   Cipher Quest for visual consistency.
+   ========================================================= */
+const DG_SHAPES = [
+  { id: 'circle', name: 'Circle', desc: 'Permanently floats over pits — no need to activate it.' },
+  { id: 'square', name: 'Square', desc: 'Permanently immune to lava — walks right through unharmed.' },
+  { id: 'triangle', name: 'Triangle', desc: 'Smashes through boulders blocking a corridor.' },
+];
+const DG_SHAPE_MARKUP = {
+  circle: '<circle cx="50" cy="50" r="40"/>',
+  square: '<rect x="14" y="14" width="72" height="72" rx="10"/>',
+  triangle: '<polygon points="50,12 90,85 10,85"/>',
+};
+const DG_COLORS = [
+  { id: 'red', name: 'Red', hex: '#e63946' },
+  { id: 'blue', name: 'Blue', hex: '#3a86ff' },
+  { id: 'yellow', name: 'Yellow', hex: '#ffd60a' },
+];
+const DG_MIX = {
+  blue_red: { name: 'Purple', hex: '#8338ec' },
+  red_yellow: { name: 'Orange', hex: '#fb8500' },
+  blue_yellow: { name: 'Green', hex: '#38b000' },
+};
+const DG_LEVEL_OPTIONS = [
+  { id: 'short', label: 'Short (3 levels)', count: 3 },
+  { id: 'medium', label: 'Medium (5 levels)', count: 5 },
+  { id: 'long', label: 'Long (8 levels)', count: 8 },
+];
+
+const DG_GRID_COLS = 4, DG_GRID_ROWS = 4, DG_ROOM_W = 5, DG_ROOM_H = 4, DG_GAP = 2, DG_TILE = 20;
+const DG_TOTAL_COLS = DG_GRID_COLS * DG_ROOM_W + (DG_GRID_COLS - 1) * DG_GAP;
+const DG_TOTAL_ROWS = DG_GRID_ROWS * DG_ROOM_H + (DG_GRID_ROWS - 1) * DG_GAP;
+
+// Generates a room graph (Prim's spanning tree + extra loop edges, same
+// technique as Maze Runner, but one graph node = one room instead of one
+// tile) and decides which extra edges are gated. Tree edges are always
+// left open so there's always a guaranteed gate-free path to the goal
+// room; only bonus loop edges can be gates.
+function dgSlotKey(r1, c1, r2, c2) {
+  if (r1 > r2 || (r1 === r2 && c1 > c2)) [r1, c1, r2, c2] = [r2, c2, r1, c1];
+  return `${r1},${c1}-${r2},${c2}`;
+}
+
+function dgGenerateTopology() {
+  const inTree = Array.from({ length: DG_GRID_ROWS }, () => Array(DG_GRID_COLS).fill(false));
+  const treeEdges = new Set();
+  const frontier = [];
+  const addFrontier = (r, c) => {
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= DG_GRID_ROWS || nc < 0 || nc >= DG_GRID_COLS) return;
+      if (!inTree[nr][nc]) frontier.push({ r, c, nr, nc });
+    });
+  };
+  inTree[0][0] = true;
+  addFrontier(0, 0);
+  while (frontier.length) {
+    const e = frontier.splice(Math.floor(Math.random() * frontier.length), 1)[0];
+    if (inTree[e.nr][e.nc]) continue;
+    treeEdges.add(dgSlotKey(e.r, e.c, e.nr, e.nc));
+    inTree[e.nr][e.nc] = true;
+    addFrontier(e.nr, e.nc);
+  }
+  const allEdges = new Set(treeEdges);
+  for (let r = 0; r < DG_GRID_ROWS; r++) {
+    for (let c = 0; c < DG_GRID_COLS; c++) {
+      if (c + 1 < DG_GRID_COLS && Math.random() < 0.35) allEdges.add(dgSlotKey(r, c, r, c + 1));
+      if (r + 1 < DG_GRID_ROWS && Math.random() < 0.35) allEdges.add(dgSlotKey(r, c, r + 1, c));
+    }
+  }
+  return allEdges;
+}
+
+function dgIsPassableForHero(deco, shape, colors) {
+  if (!deco) return true;
+  if (deco.kind === 'gate') return colors.includes(deco.color.id);
+  if (deco.kind === 'hazard') return (deco.hazard === 'pit' && shape === 'circle') || (deco.hazard === 'lava' && shape === 'square');
+  if (deco.kind === 'boulder') return shape === 'triangle';
+  return true;
+}
+
+// BFS over the room graph, treating an edge as usable only if this
+// specific hero (their shape + their 2 chosen colors) could actually get
+// through whatever is decorating it.
+function dgHeroCanReachGoal(allEdges, decorations, shape, colors, goalR, goalC) {
+  const visited = new Set(['0,0']);
+  const queue = [[0, 0]];
+  let head = 0;
+  while (head < queue.length) {
+    const [r, c] = queue[head++];
+    if (r === goalR && c === goalC) return true;
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= DG_GRID_ROWS || nc < 0 || nc >= DG_GRID_COLS) continue;
+      const k = dgSlotKey(r, c, nr, nc);
+      if (!allEdges.has(k) || !dgIsPassableForHero(decorations.get(k), shape, colors)) continue;
+      const nk = `${nr},${nc}`;
+      if (visited.has(nk)) continue;
+      visited.add(nk);
+      queue.push([nr, nc]);
+    }
+  }
+  return false;
+}
+
+// Picks a random room from the four in the bottom-right corner of the
+// grid as the goal, so the staircase location varies between dungeons
+// while always staying reasonably far from the start room at (0,0).
+function dgPickGoalRoom() {
+  const candidates = [
+    [DG_GRID_ROWS - 2, DG_GRID_COLS - 2],
+    [DG_GRID_ROWS - 2, DG_GRID_COLS - 1],
+    [DG_GRID_ROWS - 1, DG_GRID_COLS - 2],
+    [DG_GRID_ROWS - 1, DG_GRID_COLS - 1],
+  ];
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function dgPickDecoType() {
+  const roll = Math.random();
+  if (roll < 0.3) return 'gate';
+  if (roll < 0.5) return 'pit';
+  if (roll < 0.7) return 'lava';
+  if (roll < 0.9) return 'boulder';
+  return 'plain';
+}
+
+// Returns a decoration guaranteed not to block this hero - a gate in one
+// of their 2 colors, or the hazard/boulder matching their shape's power.
+// Used so a reverted edge still gets *something* to overcome rather than
+// sitting empty, on exactly the edges where our check just proved the
+// hero currently needs to pass through.
+function dgHeroFriendlyDecoration(shape, colors) {
+  const options = colors.map(id => ({ kind: 'gate', color: DG_COLORS.find(c => c.id === id) }));
+  if (shape === 'circle') options.push({ kind: 'hazard', hazard: 'pit' });
+  else if (shape === 'square') options.push({ kind: 'hazard', hazard: 'lava' });
+  else if (shape === 'triangle') options.push({ kind: 'boulder' });
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+// Tries a random decoration on every edge (obstacles are deliberately
+// weighted more likely than plain), keeping it only if this specific hero
+// can still reach the goal room afterward - same tentative-assign/verify/
+// revert pattern Firetruck Maze uses for its traffic blocks. When an edge
+// gets reverted, that's exactly an edge the hero currently needs - so
+// instead of leaving it plain, it usually gets a hero-friendly obstacle
+// instead, so even the guaranteed route still asks the hero to use their
+// powers rather than walking an empty hallway.
+function dgDecorateEdges(allEdges, shape, colors, goalR, goalC) {
+  const edgeList = [...allEdges];
+  for (let i = edgeList.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [edgeList[i], edgeList[j]] = [edgeList[j], edgeList[i]];
+  }
+  const decorations = new Map();
+  edgeList.forEach(k => {
+    const type = dgPickDecoType();
+    if (type === 'plain') return;
+    const candidate = type === 'gate'
+      ? { kind: 'gate', color: DG_COLORS[Math.floor(Math.random() * DG_COLORS.length)] }
+      : type === 'boulder'
+        ? { kind: 'boulder' }
+        : { kind: 'hazard', hazard: type };
+    decorations.set(k, candidate);
+    if (!dgHeroCanReachGoal(allEdges, decorations, shape, colors, goalR, goalC)) {
+      decorations.delete(k);
+      if (Math.random() < 0.75) {
+        decorations.set(k, dgHeroFriendlyDecoration(shape, colors));
+      }
+    }
+  });
+  return decorations;
+}
+
+function dgGenerateRooms() {
+  const rects = [];
+  for (let r = 0; r < DG_GRID_ROWS; r++) {
+    rects.push([]);
+    for (let c = 0; c < DG_GRID_COLS; c++) {
+      const w = 3 + Math.floor(Math.random() * (DG_ROOM_W - 2));
+      const h = 3 + Math.floor(Math.random() * (DG_ROOM_H - 2));
+      const slotX = c * (DG_ROOM_W + DG_GAP), slotY = r * (DG_ROOM_H + DG_GAP);
+      rects[r].push({
+        x: slotX + Math.floor((DG_ROOM_W - w) / 2),
+        y: slotY + Math.floor((DG_ROOM_H - h) / 2),
+        w, h,
+      });
+    }
+  }
+  return rects;
+}
+
+// Builds the walkable tile grid (0=wall, 1=room floor, 2=corridor,
+// 3=gate, 4=hazard) plus lookups for gate colors and hazard types per
+// tile. Corridors are anchored to each room's real edges rather than the
+// fixed slot bounds, so length reflects the actual gap between rooms.
+// A pit is always exactly one tile; a lava span is 1 tile up to the full
+// corridor length, placed at a random position within it.
+function dgBuildTileGrid(rects, allEdges, decorations) {
+  const grid = Array.from({ length: DG_TOTAL_ROWS }, () => Array(DG_TOTAL_COLS).fill(0));
+  const roomOwner = Array.from({ length: DG_TOTAL_ROWS }, () => Array(DG_TOTAL_COLS).fill(null));
+  for (let r = 0; r < DG_GRID_ROWS; r++) {
+    for (let c = 0; c < DG_GRID_COLS; c++) {
+      const rect = rects[r][c];
+      for (let ty = rect.y; ty < rect.y + rect.h; ty++) {
+        for (let tx = rect.x; tx < rect.x + rect.w; tx++) {
+          grid[ty][tx] = 1;
+          roomOwner[ty][tx] = `${r},${c}`;
+        }
+      }
+    }
+  }
+  const gateTiles = new Map();
+  const hazardTiles = new Map();
+  const edgeTiles = new Map();
+
+  function carve(row, col, start, end, horizontal) {
+    const len = end - start;
+    const tiles = [];
+    for (let i = start; i < end; i++) {
+      if (horizontal) { grid[row][i] = 2; tiles.push([row, i]); }
+      else { grid[i][col] = 2; tiles.push([i, col]); }
+    }
+    edgeTiles.set(currentKey, tiles);
+    const deco = decorations.get(currentKey);
+    if (!deco) return;
+    if (deco.kind === 'gate') {
+      const mid = Math.floor((start + end) / 2);
+      if (horizontal) { grid[row][mid] = 3; gateTiles.set(`${row},${mid}`, deco.color); }
+      else { grid[mid][col] = 3; gateTiles.set(`${mid},${col}`, deco.color); }
+    } else if (deco.kind === 'hazard' && deco.hazard === 'pit') {
+      const pos = start + Math.floor(Math.random() * len);
+      if (horizontal) { grid[row][pos] = 4; hazardTiles.set(`${row},${pos}`, 'pit'); }
+      else { grid[pos][col] = 4; hazardTiles.set(`${pos},${col}`, 'pit'); }
+    } else if (deco.kind === 'hazard' && deco.hazard === 'lava') {
+      const spanLen = 1 + Math.floor(Math.random() * len);
+      const spanStart = start + Math.floor(Math.random() * (len - spanLen + 1));
+      for (let i = spanStart; i < spanStart + spanLen; i++) {
+        if (horizontal) { grid[row][i] = 4; hazardTiles.set(`${row},${i}`, 'lava'); }
+        else { grid[i][col] = 4; hazardTiles.set(`${i},${col}`, 'lava'); }
+      }
+    } else if (deco.kind === 'boulder') {
+      // A single tile is enough - the corridor is only 1 tile wide, so
+      // one boulder already fully blocks the path for non-Triangle heroes.
+      const pos = start + Math.floor(Math.random() * len);
+      if (horizontal) grid[row][pos] = 5; else grid[pos][col] = 5;
+    }
+  }
+
+  let currentKey;
+  allEdges.forEach(k => {
+    currentKey = k;
+    const [a, b] = k.split('-');
+    const [r1, c1] = a.split(',').map(Number);
+    const [r2, c2] = b.split(',').map(Number);
+    const rect1 = rects[r1][c1], rect2 = rects[r2][c2];
+    if (r1 === r2) {
+      const rowCenter = r1 * (DG_ROOM_H + DG_GAP) + Math.floor(DG_ROOM_H / 2);
+      carve(rowCenter, null, rect1.x + rect1.w, rect2.x, true);
+    } else {
+      const colCenter = c1 * (DG_ROOM_W + DG_GAP) + Math.floor(DG_ROOM_W / 2);
+      carve(null, colCenter, rect1.y + rect1.h, rect2.y, false);
+    }
+  });
+  return { grid, gateTiles, hazardTiles, roomOwner, edgeTiles };
+}
+
+function initDungeonCrawl(container) {
+  let selectedShape = null;
+  let selectedColors = [];
+  let selectedLevelId = null;
+
+  const wrap = document.createElement('div');
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  status.textContent = 'Create your hero!';
+  panel.appendChild(status);
+
+  const creationSection = document.createElement('div');
+  creationSection.style.display = 'flex';
+  creationSection.style.flexDirection = 'column';
+  creationSection.style.gap = '20px';
+  creationSection.style.alignItems = 'center';
+
+  const shapeLabel = document.createElement('div');
+  shapeLabel.className = 'fish-subtext';
+  shapeLabel.textContent = 'Step 1: Choose a shape';
+  creationSection.appendChild(shapeLabel);
+
+  const shapeRow = document.createElement('div');
+  shapeRow.className = 'dg-shape-row';
+  const shapeCards = {};
+  DG_SHAPES.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'dg-shape-card';
+    const icon = document.createElement('div');
+    icon.className = 'dg-shape-icon';
+    icon.innerHTML = shapeMarkup(s.id, '#fdfbf7', 44);
+    const name = document.createElement('div');
+    name.className = 'dg-shape-name';
+    name.textContent = s.name;
+    const desc = document.createElement('div');
+    desc.className = 'dg-shape-desc';
+    desc.textContent = s.desc;
+    card.appendChild(icon);
+    card.appendChild(name);
+    card.appendChild(desc);
+    card.addEventListener('click', () => { selectedShape = s.id; render(); });
+    shapeRow.appendChild(card);
+    shapeCards[s.id] = card;
+  });
+  creationSection.appendChild(shapeRow);
+
+  const colorLabel = document.createElement('div');
+  colorLabel.className = 'fish-subtext';
+  colorLabel.textContent = 'Step 2: Choose 2 color powers';
+  creationSection.appendChild(colorLabel);
+
+  const colorRow = document.createElement('div');
+  colorRow.className = 'dg-color-row';
+  const colorBtns = {};
+  DG_COLORS.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'dg-color-btn';
+    btn.style.background = c.hex;
+    btn.addEventListener('click', () => toggleColor(c.id));
+    colorRow.appendChild(btn);
+    colorBtns[c.id] = btn;
+  });
+  creationSection.appendChild(colorRow);
+
+  const levelLabel = document.createElement('div');
+  levelLabel.className = 'fish-subtext';
+  levelLabel.textContent = 'Step 3: Choose how long your dungeon run is';
+  creationSection.appendChild(levelLabel);
+
+  const levelRow = document.createElement('div');
+  levelRow.className = 'chip-toggle';
+  const levelBtns = {};
+  DG_LEVEL_OPTIONS.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'chip-btn';
+    btn.textContent = opt.label;
+    btn.addEventListener('click', () => { selectedLevelId = opt.id; render(); });
+    levelRow.appendChild(btn);
+    levelBtns[opt.id] = btn;
+  });
+  creationSection.appendChild(levelRow);
+
+  const preview = document.createElement('div');
+  preview.className = 'dg-preview';
+  creationSection.appendChild(preview);
+
+  const beginBtn = document.createElement('button');
+  beginBtn.className = 'primary-btn';
+  beginBtn.textContent = 'Begin Adventure';
+  beginBtn.addEventListener('click', beginAdventure);
+  creationSection.appendChild(beginBtn);
+
+  panel.appendChild(creationSection);
+
+  const summarySection = document.createElement('div');
+  summarySection.style.display = 'none';
+  summarySection.style.flexDirection = 'column';
+  summarySection.style.alignItems = 'center';
+  summarySection.style.gap = '14px';
+  panel.appendChild(summarySection);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function shapeMarkup(shapeId, fillHex, size) {
+    const shape = DG_SHAPE_MARKUP[shapeId].replace('/>', ` fill="${fillHex}"/>`);
+    return `<svg viewBox="0 0 100 100" width="${size}" height="${size}">${shape}</svg>`;
+  }
+
+  let dgRects, dgGrid, dgGateTiles, dgHazards, dgRoomOwner, dgEdgeTiles, dgAllEdges;
+  let dgPlayer, dgStart, dgStairs, dgOver, dgStatus, dgKeyHandlerRef;
+  let dgFogOn = true, dgExploredRooms, dgVisible;
+  let dgCurrentLevel = 1, dgTotalLevels = 1;
+
+  function dgNewDungeon() {
+    dgRects = dgGenerateRooms();
+    dgAllEdges = dgGenerateTopology();
+    const [goalR, goalC] = dgPickGoalRoom();
+    const decorations = dgDecorateEdges(dgAllEdges, selectedShape, selectedColors, goalR, goalC);
+    const built = dgBuildTileGrid(dgRects, dgAllEdges, decorations);
+    dgGrid = built.grid;
+    dgGateTiles = built.gateTiles;
+    dgHazards = built.hazardTiles;
+    dgRoomOwner = built.roomOwner;
+    dgEdgeTiles = built.edgeTiles;
+    const startRect = dgRects[0][0];
+    dgPlayer = { r: startRect.y + Math.floor(startRect.h / 2), c: startRect.x + Math.floor(startRect.w / 2) };
+    dgStart = { ...dgPlayer };
+    const goalRect = dgRects[goalR][goalC];
+    dgStairs = { r: goalRect.y + Math.floor(goalRect.h / 2), c: goalRect.x + Math.floor(goalRect.w / 2) };
+    dgOver = false;
+    dgExploredRooms = new Set();
+    dgVisible = new Set();
+    dgRevealRoom(0, 0);
+    dgStatus.textContent = dgCurrentLevel >= dgTotalLevels
+      ? `Level ${dgCurrentLevel} of ${dgTotalLevels} — the treasure is hidden somewhere ahead!`
+      : `Level ${dgCurrentLevel} of ${dgTotalLevels} — find the staircase!`;
+  }
+
+  // Reveals a room's own tiles plus every corridor connected to it (so you
+  // can see a doorway/gate/hazard right in front of you), but nothing
+  // beyond - the room on the far side of a corridor stays hidden until
+  // you actually walk into it.
+  function dgRevealRoom(r, c) {
+    const key = `${r},${c}`;
+    if (dgExploredRooms.has(key)) return;
+    dgExploredRooms.add(key);
+    const rect = dgRects[r][c];
+    for (let ty = rect.y; ty < rect.y + rect.h; ty++) {
+      for (let tx = rect.x; tx < rect.x + rect.w; tx++) dgVisible.add(`${ty},${tx}`);
+    }
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= DG_GRID_ROWS || nc < 0 || nc >= DG_GRID_COLS) return;
+      const ek = dgSlotKey(r, c, nr, nc);
+      const tiles = dgEdgeTiles.get(ek);
+      if (!tiles) return;
+      tiles.forEach(([ty, tx]) => dgVisible.add(`${ty},${tx}`));
+    });
+  }
+
+  function dgDraw(canvas) {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0a0912';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#201c47';
+    for (let r = 0; r < DG_GRID_ROWS; r++) {
+      for (let c = 0; c < DG_GRID_COLS; c++) {
+        if (dgFogOn && !dgExploredRooms.has(`${r},${c}`)) continue;
+        const rect = dgRects[r][c];
+        ctx.fillRect(rect.x * DG_TILE, rect.y * DG_TILE, rect.w * DG_TILE, rect.h * DG_TILE);
+      }
+    }
+
+    for (let ty = 0; ty < DG_TOTAL_ROWS; ty++) {
+      for (let tx = 0; tx < DG_TOTAL_COLS; tx++) {
+        if (dgFogOn && !dgVisible.has(`${ty},${tx}`)) continue;
+        if (dgGrid[ty][tx] === 2) {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+        } else if (dgGrid[ty][tx] === 3) {
+          ctx.fillStyle = dgGateTiles.get(`${ty},${tx}`).hex;
+          ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+        } else if (dgGrid[ty][tx] === 4) {
+          const type = dgHazards.get(`${ty},${tx}`);
+          if (type === 'lava') {
+            ctx.fillStyle = '#d84315';
+            ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+          } else {
+            ctx.fillStyle = '#171522';
+            ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (dgGrid[ty][tx] === 5) {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+          ctx.fillStyle = '#8a7f6b';
+          ctx.beginPath();
+          ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.font = `${Math.floor(DG_TILE * 1.1)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    dgHazards.forEach((type, key) => {
+      if (type !== 'lava') return;
+      if (dgFogOn && !dgVisible.has(key)) return;
+      const [ty, tx] = key.split(',').map(Number);
+      ctx.fillText('🔥', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
+    });
+
+    const stairsKey = `${dgStairs.r},${dgStairs.c}`;
+    if (!dgFogOn || dgVisible.has(stairsKey)) {
+      ctx.font = `${Math.floor(DG_TILE * 1.4)}px sans-serif`;
+      ctx.fillText(dgCurrentLevel >= dgTotalLevels ? '💰' : '🚪', (dgStairs.c + 0.5) * DG_TILE, (dgStairs.r + 0.5) * DG_TILE);
+    }
+
+    const mix = getMix();
+    dgDrawHeroShape(
+      ctx,
+      (dgPlayer.c + 0.5) * DG_TILE,
+      (dgPlayer.r + 0.5) * DG_TILE,
+      DG_TILE * 0.85,
+      selectedShape,
+      mix ? mix.hex : '#8a8a9e'
+    );
+  }
+
+  function dgDrawHeroShape(ctx, cx, cy, size, shapeId, color) {
+    ctx.fillStyle = color;
+    if (shapeId === 'square') {
+      const x = cx - size / 2, y = cy - size / 2, r = size * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + size, y, x + size, y + size, r);
+      ctx.arcTo(x + size, y + size, x, y + size, r);
+      ctx.arcTo(x, y + size, x, y, r);
+      ctx.arcTo(x, y, x + size, y, r);
+      ctx.closePath();
+      ctx.fill();
+    } else if (shapeId === 'triangle') {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - size / 2);
+      ctx.lineTo(cx + size / 2, cy + size / 2);
+      ctx.lineTo(cx - size / 2, cy + size / 2);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function dgTryMove(canvas, dx, dy) {
+    if (dgOver) return;
+    const nr = dgPlayer.r + dy, nc = dgPlayer.c + dx;
+    if (nr < 0 || nr >= DG_TOTAL_ROWS || nc < 0 || nc >= DG_TOTAL_COLS) return;
+    const tile = dgGrid[nr][nc];
+    const tileKey = `${nr},${nc}`;
+    if (tile === 0) return;
+
+    if (tile === 3) {
+      const gate = dgGateTiles.get(tileKey);
+      if (!selectedColors.includes(gate.id)) {
+        dgStatus.textContent = `That's a ${gate.name} gate — your hero doesn't have that color power!`;
+        return;
+      }
+    }
+
+    if (tile === 5 && selectedShape !== 'triangle') {
+      dgStatus.textContent = 'A boulder blocks the way — only a Triangle hero can smash through it!';
+      return;
+    }
+
+    if (tile === 4) {
+      const hazard = dgHazards.get(tileKey);
+      const immune = (hazard === 'pit' && selectedShape === 'circle') || (hazard === 'lava' && selectedShape === 'square');
+      if (!immune) {
+        dgPlayer = { ...dgStart };
+        dgStatus.textContent = hazard === 'lava'
+          ? "You stepped into lava! Back to the start you go."
+          : 'You fell into a pit! Back to the start you go.';
+        dgDraw(canvas);
+        return;
+      }
+    }
+
+    dgPlayer = { r: nr, c: nc };
+    const owner = dgRoomOwner[nr][nc];
+    if (owner) {
+      const [or, oc] = owner.split(',').map(Number);
+      dgRevealRoom(or, oc);
+    }
+
+    if (nr === dgStairs.r && nc === dgStairs.c) {
+      if (dgCurrentLevel >= dgTotalLevels) {
+        dgOver = true;
+        dgDraw(canvas);
+        dgStatus.textContent = `You found the treasure! 💰🎉 Your adventure is complete — all ${dgTotalLevels} level${dgTotalLevels > 1 ? 's' : ''} conquered!`;
+      } else {
+        dgCurrentLevel++;
+        dgNewDungeon();
+        dgDraw(canvas);
+      }
+      return;
+    }
+
+    dgDraw(canvas);
+    dgStatus.textContent = 'Explore the dungeon and find the staircase!';
+  }
+
+  function toggleColor(id) {
+    if (selectedColors.includes(id)) {
+      selectedColors = selectedColors.filter(c => c !== id);
+    } else if (selectedColors.length < 2) {
+      selectedColors = [...selectedColors, id];
+    }
+    render();
+  }
+
+  function getMix() {
+    if (selectedColors.length !== 2) return null;
+    const key = [...selectedColors].sort().join('_');
+    return DG_MIX[key];
+  }
+
+  function render() {
+    Object.entries(shapeCards).forEach(([id, card]) => card.classList.toggle('active', id === selectedShape));
+    Object.entries(colorBtns).forEach(([id, btn]) => btn.classList.toggle('active', selectedColors.includes(id)));
+    Object.entries(levelBtns).forEach(([id, btn]) => btn.classList.toggle('active', id === selectedLevelId));
+
+    preview.innerHTML = '';
+    const mix = getMix();
+    const shapeMeta = DG_SHAPES.find(s => s.id === selectedShape);
+
+    if (!selectedShape && selectedColors.length === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'dg-preview-detail';
+      hint.textContent = 'Your hero preview will appear here.';
+      preview.appendChild(hint);
+    } else {
+      const iconWrap = document.createElement('div');
+      iconWrap.innerHTML = shapeMarkup(selectedShape || 'circle', mix ? mix.hex : '#8a8a9e', 70);
+      preview.appendChild(iconWrap);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'dg-preview-name';
+      nameEl.textContent = `${mix ? mix.name : 'Undecided color'} ${shapeMeta ? shapeMeta.name : 'Hero'}`;
+      preview.appendChild(nameEl);
+
+      if (shapeMeta) {
+        const abilityEl = document.createElement('div');
+        abilityEl.className = 'dg-preview-detail';
+        abilityEl.textContent = shapeMeta.desc;
+        preview.appendChild(abilityEl);
+      }
+
+      if (selectedColors.length > 0) {
+        const gateNames = selectedColors.map(id => DG_COLORS.find(c => c.id === id).name);
+        const gatesEl = document.createElement('div');
+        gatesEl.className = 'dg-preview-detail';
+        gatesEl.textContent = selectedColors.length === 2
+          ? `Can pass through ${gateNames.join(' and ')} gates.`
+          : `Can pass through ${gateNames.join(' and ')} gates so far — choose one more color.`;
+        preview.appendChild(gatesEl);
+      }
+    }
+
+    beginBtn.disabled = !(selectedShape && selectedColors.length === 2 && selectedLevelId);
+    status.textContent = beginBtn.disabled ? 'Create your hero!' : 'Your hero is ready!';
+  }
+
+  function beginAdventure() {
+    if (beginBtn.disabled) return;
+    const mix = getMix();
+    const shapeMeta = DG_SHAPES.find(s => s.id === selectedShape);
+    const gateNames = selectedColors.map(id => DG_COLORS.find(c => c.id === id).name);
+    const levelMeta = DG_LEVEL_OPTIONS.find(o => o.id === selectedLevelId);
+
+    creationSection.style.display = 'none';
+    summarySection.style.display = 'flex';
+    summarySection.innerHTML = '';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.innerHTML = shapeMarkup(selectedShape, mix.hex, 90);
+    summarySection.appendChild(iconWrap);
+
+    const title = document.createElement('div');
+    title.className = 'dg-preview-name';
+    title.textContent = `${mix.name} ${shapeMeta.name} hero, ready!`;
+    summarySection.appendChild(title);
+
+    const detail = document.createElement('div');
+    detail.className = 'dg-preview-detail';
+    detail.textContent = `${shapeMeta.desc} Passes through ${gateNames.join(' and ')} gates. Dungeon length: ${levelMeta.count} levels.`;
+    summarySection.appendChild(detail);
+
+    dgCurrentLevel = 1;
+    dgTotalLevels = levelMeta.count;
+
+    dgStatus = document.createElement('div');
+    dgStatus.className = 'status-line';
+    summarySection.appendChild(dgStatus);
+
+    const dgCanvas = document.createElement('canvas');
+    dgCanvas.className = 'maze-canvas';
+    dgCanvas.width = DG_TOTAL_COLS * DG_TILE;
+    dgCanvas.height = DG_TOTAL_ROWS * DG_TILE;
+    summarySection.appendChild(dgCanvas);
+
+    const dgDpad = document.createElement('div');
+    dgDpad.className = 'dpad';
+    [['dpad-up', '↑', 0, -1], ['dpad-left', '←', -1, 0], ['dpad-right', '→', 1, 0], ['dpad-down', '↓', 0, 1]].forEach(([cls, label, dx, dy]) => {
+      const b = document.createElement('button');
+      b.className = 'dpad-btn ' + cls;
+      b.textContent = label;
+      b.addEventListener('click', () => dgTryMove(dgCanvas, dx, dy));
+      dgDpad.appendChild(b);
+    });
+    summarySection.appendChild(dgDpad);
+
+    if (dgKeyHandlerRef) window.removeEventListener('keydown', dgKeyHandlerRef);
+    dgKeyHandlerRef = function (e) {
+      const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+      if (map[e.key]) {
+        e.preventDefault();
+        dgTryMove(dgCanvas, map[e.key][0], map[e.key][1]);
+      }
+    };
+    window.addEventListener('keydown', dgKeyHandlerRef);
+
+    const fogBtn = document.createElement('button');
+    fogBtn.className = 'chip-btn' + (dgFogOn ? ' active' : '');
+    fogBtn.textContent = `Fog of War: ${dgFogOn ? 'On' : 'Off'}`;
+    fogBtn.addEventListener('click', () => {
+      dgFogOn = !dgFogOn;
+      fogBtn.textContent = `Fog of War: ${dgFogOn ? 'On' : 'Off'}`;
+      fogBtn.classList.toggle('active', dgFogOn);
+      dgDraw(dgCanvas);
+    });
+    summarySection.appendChild(fogBtn);
+
+    const regenBtn = document.createElement('button');
+    regenBtn.className = 'chip-btn';
+    regenBtn.textContent = 'New Dungeon Layout';
+    regenBtn.addEventListener('click', () => { dgNewDungeon(); dgDraw(dgCanvas); });
+    summarySection.appendChild(regenBtn);
+
+    dgNewDungeon();
+    dgDraw(dgCanvas);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'primary-btn';
+    resetBtn.textContent = 'Create New Hero';
+    resetBtn.addEventListener('click', () => {
+      selectedShape = null;
+      selectedColors = [];
+      selectedLevelId = null;
+      summarySection.style.display = 'none';
+      creationSection.style.display = 'flex';
+      render();
+    });
+    summarySection.appendChild(resetBtn);
+  }
+
+  render();
+
+  return function cleanup() {
+    if (dgKeyHandlerRef) window.removeEventListener('keydown', dgKeyHandlerRef);
+  };
+}
+
+/* =========================================================
+   ROBO ROUTE (Chunk 1: Solo Mode, directional commands)
+   Program a bot with up to 5 directional moves, then run the
+   whole sequence - each command executes one tick at a time.
+   A move into an obstacle or off the grid is simply nullified
+   (the bot stays put for that tick) rather than ending the
+   run, which is the same "nullify, don't crash" rule planned
+   for Race Mode later, so the execution engine here is already
+   built the way it'll need to work once a second bot exists.
+   Grid generation uses a BFS solvability check (same pattern
+   as the traffic blocks in Firetruck Maze) to guarantee a path
+   always exists between the random start and random flag.
+   ========================================================= */
+const RR_DIFFICULTY = {
+  easy: { size: 6, cell: 50, density: 0.18 },
+  medium: { size: 8, cell: 40, density: 0.20 },
+  hard: { size: 10, cell: 34, density: 0.22 },
+};
+const RR_MAX_COMMANDS = 5;
+const RR_TICK_MS = 450;
+const RR_FACING_VECTORS = { up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 } };
+const RR_TURN_CW = { up: 'right', right: 'down', down: 'left', left: 'up' };
+const RR_TURN_CCW = { up: 'left', left: 'down', down: 'right', right: 'up' };
+const RR_FACING_ANGLE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+
+function rrBfsSolvable(size, obstacles, start, target) {
+  const visited = new Set([`${start.r},${start.c}`]);
+  const queue = [start];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    if (cur.r === target.r && cur.c === target.c) return true;
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (obstacles.has(`${nr},${nc}`)) continue;
+      const k = `${nr},${nc}`;
+      if (visited.has(k)) continue;
+      visited.add(k);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  return false;
+}
+
+function rrGenerateGrid(size, density) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    let start, target;
+    do {
+      start = { r: Math.floor(Math.random() * size), c: Math.floor(Math.random() * size) };
+      target = { r: Math.floor(Math.random() * size), c: Math.floor(Math.random() * size) };
+    } while (Math.abs(start.r - target.r) + Math.abs(start.c - target.c) < size);
+    const obstacles = new Set();
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if ((r === start.r && c === start.c) || (r === target.r && c === target.c)) continue;
+        if (Math.random() < density) obstacles.add(`${r},${c}`);
+      }
+    }
+    if (rrBfsSolvable(size, obstacles, start, target)) {
+      return { start, target, obstacles };
+    }
+  }
+  return { start: { r: 0, c: 0 }, target: { r: size - 1, c: size - 1 }, obstacles: new Set() };
+}
+
+// BFS outward from a single cell, returning path-distance (not straight-
+// line distance) to every reachable cell - used both to find fair,
+// equidistant race starts and to route the computer bot around obstacles.
+function rrBfsDistances(size, obstacles, from) {
+  const dist = new Map([[`${from.r},${from.c}`, 0]]);
+  const queue = [from];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    const d = dist.get(`${cur.r},${cur.c}`);
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (obstacles.has(`${nr},${nc}`)) continue;
+      const k = `${nr},${nc}`;
+      if (dist.has(k)) continue;
+      dist.set(k, d + 1);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  return dist;
+}
+
+// Generates a race grid: random obstacles + target, then picks two start
+// cells that are exactly the same BFS path-distance from the target (true
+// fairness even around obstacles, not just straight-line distance) -
+// specifically the largest distance that has at least two reachable
+// cells, so the race is as long as the layout allows.
+function rrGenerateRaceGrid(size, density) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const target = { r: Math.floor(Math.random() * size), c: Math.floor(Math.random() * size) };
+    const obstacles = new Set();
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (r === target.r && c === target.c) continue;
+        if (Math.random() < density) obstacles.add(`${r},${c}`);
+      }
+    }
+    const dist = rrBfsDistances(size, obstacles, target);
+    const byDist = new Map();
+    dist.forEach((d, key) => {
+      if (d === 0) return;
+      if (!byDist.has(d)) byDist.set(d, []);
+      const [r, c] = key.split(',').map(Number);
+      byDist.get(d).push({ r, c });
+    });
+    const distances = [...byDist.keys()].sort((a, b) => b - a);
+    for (const d of distances) {
+      const cells = byDist.get(d);
+      if (cells.length < 2) continue;
+      const shuffled = [...cells].sort(() => Math.random() - 0.5);
+      return { target, obstacles, start1: shuffled[0], start2: shuffled[1] };
+    }
+  }
+  return { target: { r: size - 1, c: size - 1 }, obstacles: new Set(), start1: { r: 0, c: 0 }, start2: { r: 0, c: size - 1 } };
+}
+
+// Returns the shortest-path move sequence (as {dx,dy} deltas) from one
+// cell to another, avoiding obstacles - this is how the computer bot
+// "programs" its own route each round.
+function rrBfsPath(size, obstacles, from, to) {
+  if (from.r === to.r && from.c === to.c) return [];
+  const key = (r, c) => `${r},${c}`;
+  const cameFrom = new Map([[key(from.r, from.c), null]]);
+  const queue = [from];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    if (cur.r === to.r && cur.c === to.c) break;
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (obstacles.has(`${nr},${nc}`)) continue;
+      const k = key(nr, nc);
+      if (cameFrom.has(k)) continue;
+      cameFrom.set(k, cur);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  if (!cameFrom.has(key(to.r, to.c))) return [];
+  const path = [];
+  let cur = to;
+  while (cur) {
+    path.unshift(cur);
+    cur = cameFrom.get(key(cur.r, cur.c));
+  }
+  const steps = [];
+  for (let i = 1; i < path.length; i++) {
+    steps.push({ dx: path[i].c - path[i - 1].c, dy: path[i].r - path[i - 1].r });
+  }
+  return steps;
+}
+
+function initRoboRoute(container) {
+  let difficulty = 'medium';
+  let commandStyle = 'directional';
+  let gameMode = 'solo';
+  let size, cell, obstacles, start, target, botPos, botFacing, computerPos, queue, round, gameOver, running, queueSlotEls = [];
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const diffBtns = {};
+  ['easy', 'medium', 'hard'].forEach(d => {
+    const btn = makeChip(d[0].toUpperCase() + d.slice(1), () => setDifficulty(d));
+    diffBtns[d] = btn;
+    diffRow.appendChild(btn);
+  });
+  wrap.appendChild(diffRow);
+
+  const gameModeRow = document.createElement('div');
+  gameModeRow.className = 'chip-toggle';
+  const gameModeBtns = {};
+  [['solo', 'Solo'], ['race', 'Race']].forEach(([id, label]) => {
+    const btn = makeChip(label, () => setGameMode(id));
+    gameModeBtns[id] = btn;
+    gameModeRow.appendChild(btn);
+  });
+  wrap.appendChild(gameModeRow);
+
+  const modeRow = document.createElement('div');
+  modeRow.className = 'chip-toggle';
+  const modeBtns = {};
+  [['directional', 'Directional'], ['advanced', 'Forward + Turns']].forEach(([id, label]) => {
+    const btn = makeChip(label, () => setCommandStyle(id));
+    modeBtns[id] = btn;
+    modeRow.appendChild(btn);
+  });
+  wrap.appendChild(modeRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'maze-canvas';
+  const ctx = canvas.getContext('2d');
+  panel.appendChild(canvas);
+
+  const queueEl = document.createElement('div');
+  queueEl.className = 'rr-queue';
+  panel.appendChild(queueEl);
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+  panel.appendChild(dpad);
+
+  const advRow = document.createElement('div');
+  advRow.className = 'chip-toggle';
+  advRow.style.display = 'none';
+  const ccwBtn = makeChip('↺ Turn Left', () => addCommand({ type: 'turnCCW' }));
+  const fwdBtn = makeChip('⬆ Forward', () => addCommand({ type: 'forward' }));
+  const cwBtn = makeChip('↻ Turn Right', () => addCommand({ type: 'turnCW' }));
+  advRow.appendChild(ccwBtn);
+  advRow.appendChild(fwdBtn);
+  advRow.appendChild(cwBtn);
+  panel.appendChild(advRow);
+
+  const actionRow = document.createElement('div');
+  actionRow.className = 'chip-toggle';
+  const undoBtn = makeChip('Undo Last', undoCommand);
+  const clearBtn = makeChip('Clear', clearQueue);
+  actionRow.appendChild(undoBtn);
+  actionRow.appendChild(clearBtn);
+  panel.appendChild(actionRow);
+
+  const runBtn = document.createElement('button');
+  runBtn.className = 'primary-btn';
+  runBtn.textContent = 'Run Program';
+  runBtn.addEventListener('click', handleRun);
+  panel.appendChild(runBtn);
+
+  const newGridBtn = document.createElement('button');
+  newGridBtn.className = 'chip-btn';
+  newGridBtn.textContent = 'New Grid';
+  newGridBtn.addEventListener('click', resetGame);
+  panel.appendChild(newGridBtn);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => addCommand({ type: 'move', dx, dy }));
+    return b;
+  }
+
+  function setCommandStyle(m) {
+    commandStyle = m;
+    Object.entries(modeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === m));
+    dpad.style.display = m === 'directional' ? 'grid' : 'none';
+    advRow.style.display = m === 'advanced' ? 'flex' : 'none';
+    resetGame();
+  }
+
+  function setGameMode(m) {
+    gameMode = m;
+    Object.entries(gameModeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === m));
+    resetGame();
+  }
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === d));
+    resetGame();
+  }
+
+  function resetGame() {
+    const cfg = RR_DIFFICULTY[difficulty];
+    size = cfg.size;
+    cell = cfg.cell;
+    if (gameMode === 'race') {
+      const gen = rrGenerateRaceGrid(size, cfg.density);
+      obstacles = gen.obstacles;
+      target = gen.target;
+      start = gen.start1;
+      computerPos = { ...gen.start2 };
+    } else {
+      const gen = rrGenerateGrid(size, cfg.density);
+      obstacles = gen.obstacles;
+      start = gen.start;
+      target = gen.target;
+      computerPos = null;
+    }
+    botPos = { ...start };
+    botFacing = 'right';
+    queue = [];
+    round = 1;
+    gameOver = false;
+    running = false;
+    canvas.width = size * cell;
+    canvas.height = size * cell;
+    updateStatus();
+    updateRunBtn();
+    renderQueue();
+    draw();
+  }
+  setGameMode('solo');
+  setCommandStyle('directional');
+  setDifficulty('medium');
+
+  function updateStatus() {
+    if (gameOver) return;
+    const label = gameMode === 'race' ? 'race' : 'solo run';
+    status.textContent = running ? 'Running program...' : `Round ${round} (${label}) — program up to ${RR_MAX_COMMANDS} moves, then run!`;
+  }
+
+  function handleRun() {
+    if (gameMode === 'race') runRace(); else runProgram();
+  }
+
+  function updateRunBtn() {
+    runBtn.disabled = gameOver || running || queue.length === 0;
+  }
+
+  function addCommand(cmd) {
+    if (gameOver || running || queue.length >= RR_MAX_COMMANDS) return;
+    queue.push(cmd);
+    renderQueue();
+    updateRunBtn();
+  }
+
+  function undoCommand() {
+    if (gameOver || running) return;
+    queue.pop();
+    renderQueue();
+    updateRunBtn();
+  }
+
+  function clearQueue() {
+    if (gameOver || running) return;
+    queue = [];
+    renderQueue();
+    updateRunBtn();
+  }
+
+  function commandIcon(cmd) {
+    if (cmd.type === 'move') return cmd.dy === -1 ? '↑' : cmd.dy === 1 ? '↓' : cmd.dx === -1 ? '←' : '→';
+    if (cmd.type === 'forward') return '⬆';
+    if (cmd.type === 'turnCW') return '↻';
+    return '↺';
+  }
+
+  function renderQueue() {
+    queueEl.innerHTML = '';
+    queueSlotEls = [];
+    for (let i = 0; i < RR_MAX_COMMANDS; i++) {
+      const slot = document.createElement('div');
+      const cmd = queue[i];
+      slot.className = 'rr-slot' + (cmd ? ' filled' : '');
+      slot.textContent = cmd ? commandIcon(cmd) : '';
+      queueEl.appendChild(slot);
+      queueSlotEls.push(slot);
+    }
+  }
+
+  function runProgram() {
+    if (gameOver || running || queue.length === 0) return;
+    running = true;
+    updateStatus();
+    updateRunBtn();
+    let i = 0;
+    function stepTick() {
+      if (i >= queue.length) {
+        finishRound();
+        return;
+      }
+      const cmd = queue[i];
+      let blocked = false;
+      if (cmd.type === 'turnCW' || cmd.type === 'turnCCW') {
+        botFacing = cmd.type === 'turnCW' ? RR_TURN_CW[botFacing] : RR_TURN_CCW[botFacing];
+      } else {
+        const vec = cmd.type === 'forward' ? RR_FACING_VECTORS[botFacing] : { dx: cmd.dx, dy: cmd.dy };
+        const nr = botPos.r + vec.dy, nc = botPos.c + vec.dx;
+        blocked = nr < 0 || nr >= size || nc < 0 || nc >= size || obstacles.has(`${nr},${nc}`);
+        if (!blocked) botPos = { r: nr, c: nc };
+      }
+      queueSlotEls.forEach((el, idx) => {
+        el.classList.remove('success', 'blocked');
+        if (idx === i) el.classList.add(blocked ? 'blocked' : 'success');
+      });
+      draw();
+      i++;
+      if (botPos.r === target.r && botPos.c === target.c) {
+        setTimeout(finishRound, RR_TICK_MS);
+        return;
+      }
+      setTimeout(stepTick, RR_TICK_MS);
+    }
+    stepTick();
+  }
+
+  function finishRound() {
+    running = false;
+    queueSlotEls.forEach(el => el.classList.remove('success', 'blocked'));
+    if (botPos.r === target.r && botPos.c === target.c) {
+      gameOver = true;
+      status.textContent = `You reached the flag in ${round} round${round > 1 ? 's' : ''}! 🎉`;
+    } else {
+      round++;
+      queue = [];
+      renderQueue();
+      updateStatus();
+    }
+    updateRunBtn();
+    draw();
+  }
+
+  // Lockstep race execution: the computer's program for this round is a
+  // fresh BFS shortest path recomputed from its current position (so it
+  // always plays optimally, but only knows the grid - not the player's
+  // plan). Both bots' command #1 resolves before either's #2, and so on.
+  // A move into an obstacle nullifies just that bot's step; if both bots'
+  // resolved destinations would land on the same square, both moves are
+  // nullified instead (they stay put) rather than letting either through.
+  function runRace() {
+    if (gameOver || running || queue.length === 0) return;
+    running = true;
+    updateStatus();
+    updateRunBtn();
+
+    const computerQueue = rrBfsPath(size, obstacles, computerPos, target)
+      .slice(0, RR_MAX_COMMANDS)
+      .map(step => ({ type: 'move', dx: step.dx, dy: step.dy }));
+    const maxLen = Math.max(queue.length, computerQueue.length);
+    let i = 0;
+
+    function stepTick() {
+      if (i >= maxLen) {
+        finishRaceRoundIncomplete();
+        return;
+      }
+      const pCmd = queue[i];
+      const cCmd = computerQueue[i];
+
+      let playerNext = { ...botPos };
+      let playerOutcome = null;
+      if (pCmd) {
+        if (pCmd.type === 'turnCW' || pCmd.type === 'turnCCW') {
+          botFacing = pCmd.type === 'turnCW' ? RR_TURN_CW[botFacing] : RR_TURN_CCW[botFacing];
+          playerOutcome = 'success';
+        } else {
+          const vec = pCmd.type === 'forward' ? RR_FACING_VECTORS[botFacing] : { dx: pCmd.dx, dy: pCmd.dy };
+          const nr = botPos.r + vec.dy, nc = botPos.c + vec.dx;
+          const blocked = nr < 0 || nr >= size || nc < 0 || nc >= size || obstacles.has(`${nr},${nc}`);
+          if (blocked) {
+            playerOutcome = 'blocked';
+          } else {
+            playerNext = { r: nr, c: nc };
+            playerOutcome = 'success';
+          }
+        }
+      }
+
+      let computerNext = { ...computerPos };
+      if (cCmd) {
+        const nr = computerPos.r + cCmd.dy, nc = computerPos.c + cCmd.dx;
+        const blocked = nr < 0 || nr >= size || nc < 0 || nc >= size || obstacles.has(`${nr},${nc}`);
+        if (!blocked) computerNext = { r: nr, c: nc };
+      }
+
+      if (playerNext.r === computerNext.r && playerNext.c === computerNext.c) {
+        playerNext = { ...botPos };
+        computerNext = { ...computerPos };
+        if (playerOutcome) playerOutcome = 'collision';
+      }
+
+      botPos = playerNext;
+      computerPos = computerNext;
+
+      queueSlotEls.forEach((el, idx) => {
+        el.classList.remove('success', 'blocked', 'collision');
+        if (idx === i && playerOutcome) el.classList.add(playerOutcome);
+      });
+      draw();
+      i++;
+
+      const playerWon = botPos.r === target.r && botPos.c === target.c;
+      const computerWon = computerPos.r === target.r && computerPos.c === target.c;
+      if (playerWon || computerWon) {
+        setTimeout(() => finishRace(playerWon, computerWon), RR_TICK_MS);
+        return;
+      }
+      setTimeout(stepTick, RR_TICK_MS);
+    }
+    stepTick();
+  }
+
+  function finishRace(playerWon, computerWon) {
+    running = false;
+    gameOver = true;
+    queueSlotEls.forEach(el => el.classList.remove('success', 'blocked', 'collision'));
+    if (playerWon && computerWon) {
+      status.textContent = "It's a tie! You both reached the flag on the same move! 🤝";
+    } else if (playerWon) {
+      status.textContent = 'You win the race! 🎉';
+    } else {
+      status.textContent = 'The computer wins this race! Try again?';
+    }
+    updateRunBtn();
+    draw();
+  }
+
+  function finishRaceRoundIncomplete() {
+    running = false;
+    round++;
+    queue = [];
+    queueSlotEls.forEach(el => el.classList.remove('success', 'blocked', 'collision'));
+    renderQueue();
+    updateStatus();
+    updateRunBtn();
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0a0912';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const x = c * cell, y = r * cell;
+        ctx.fillStyle = obstacles.has(`${r},${c}`) ? '#3a3374' : '#201c47';
+        ctx.fillRect(x, y, cell, cell);
+        ctx.strokeStyle = 'rgba(253, 251, 247, 0.15)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      }
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `${Math.floor(cell * 0.6)}px sans-serif`;
+    ctx.fillText('🚩', (target.c + 0.5) * cell, (target.r + 0.5) * cell);
+
+    if (commandStyle === 'advanced') {
+      rrDrawFacingBot(ctx, (botPos.c + 0.5) * cell, (botPos.r + 0.5) * cell, cell * 0.32, botFacing);
+    } else {
+      ctx.font = `${Math.floor(cell * 0.7)}px sans-serif`;
+      ctx.fillText('🤖', (botPos.c + 0.5) * cell, (botPos.r + 0.5) * cell);
+    }
+
+    if (gameMode === 'race' && computerPos) {
+      ctx.font = `${Math.floor(cell * 0.7)}px sans-serif`;
+      ctx.fillText('👾', (computerPos.c + 0.5) * cell, (computerPos.r + 0.5) * cell);
+    }
+  }
+
+  function rrDrawFacingBot(ctx, cx, cy, size, facing) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(RR_FACING_ANGLE[facing]);
+    ctx.fillStyle = '#4fc3f7';
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.6, size * 0.7);
+    ctx.lineTo(-size * 0.6, -size * 0.7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 renderHub();
