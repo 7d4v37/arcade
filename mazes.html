@@ -1,0 +1,3045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minigame Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <div class="marquee">
+    <h1>Eli & Theo's Arcade</h1>
+  </div>
+  <button id="home-btn" class="back-btn" style="margin-top: 24px;" type="button" onclick="location.href='index.html'">← Home</button>
+  <div id="screen"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="scripts.js"></script>
+<script>
+/* =========================================================
+   GAME REGISTRY
+   Each entry describes one arcade tile. `init(container)` is called when the player opens that game; it should render
+   into `container` and return an optional cleanup function.
+   To add a new minigame later: write an init() function and add one entry here. That's the whole integration point.
+   ========================================================= */
+const GAMES = [
+  { id: 'maze',         name: 'Firetruck Maze',  icon: '🚒', color: 'coral',     ready: true, init: initFiretruckMaze },
+  { id: 'powerpath',    name: 'Power Path',      icon: '💡', color: 'tangerine',     ready: true, init: initPowerPath },
+  { id: 'mazerunner',   name: 'Maze Runner',     icon: '🧭', color: 'sun',       ready: true, init: initMazeRunner },
+  { id: 'dungeoncrawl', name: 'Dungeon Crawl',   icon: '🏰', color: 'mint', ready: true, init: initDungeonCrawl },
+  { id: 'roboroute',    name: 'Robo Route',      icon: '🤖',  color: 'sky',      ready: true, init: initRoboRoute },
+];
+
+
+/* =========================================================
+   FIRETRUCK MAZE
+   A randomly generated city-street maze. Generation happens
+   in three passes:
+   1. Recursive backtracking carves a perfect maze (a spanning
+      tree) over the grid - this is what naturally produces
+      genuine dead-end streets, since a spanning tree has
+      exactly one route between any two cells.
+   2. A handful of extra connections are added between random
+      adjacent cells that the spanning tree didn't already
+      connect, creating loops/alternate routes through the
+      city (a pure spanning tree would make every street a
+      single required path with no way to detour).
+   3. Some of the resulting open streets are marked as
+      "blocked by traffic". Each candidate is checked with a
+      BFS from the station to the fire before being kept, so a
+      route from station to fire always exists no matter which
+      streets end up blocked.
+   ========================================================= */
+function initFiretruckMaze(container) {
+  const DIFFICULTY_SETTINGS = {
+    easy:   { W: 8,  H: 6, BLOCK: 34, STREET: 14, fog: false },
+    medium: { W: 11, H: 8, BLOCK: 27, STREET: 12, fog: false },
+    hard:   { W: 13, H: 9, BLOCK: 23, STREET: 10, fog: true },
+  };
+  const BUILDING_COLORS = ['#2a2560', '#332c72', '#241f57', '#3a3374'];
+
+  let difficulty = 'easy';
+  let W, H, BLOCK, STREET, FOG, DW, DH, colSizes, rowSizes, colX, rowY, SIZE_W, SIZE_H;
+  let openEdges, blockedEdges, discoveredBlocked, display, buildingColorMap;
+  let START, GOAL;
+  let truck, moves, gameOver, doused, elapsed, clockTimer;
+  let particles = [], animFrame = null;
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const easyBtn = makeChip('Easy', () => setDifficulty('easy'));
+  const mediumBtn = makeChip('Medium', () => setDifficulty('medium'));
+  const hardBtn = makeChip('Hard', () => setDifficulty('hard'));
+  const diffBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  diffRow.appendChild(easyBtn);
+  diffRow.appendChild(mediumBtn);
+  diffRow.appendChild(hardBtn);
+  wrap.appendChild(diffRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const stats = document.createElement('div');
+  stats.className = 'maze-stats';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'maze-canvas';
+  const ctx = canvas.getContext('2d');
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+
+  const newMazeBtn = document.createElement('button');
+  newMazeBtn.className = 'primary-btn';
+  newMazeBtn.textContent = 'New maze';
+  newMazeBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(stats);
+  panel.appendChild(canvas);
+  panel.appendChild(dpad);
+  panel.appendChild(newMazeBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => tryMove(dx, dy));
+    return b;
+  }
+
+  function keyHandler(e) {
+    const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (map[e.key]) {
+      e.preventDefault();
+      tryMove(map[e.key][0], map[e.key][1]);
+    }
+  }
+  window.addEventListener('keydown', keyHandler);
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === d));
+    computeGeometry();
+    resetGame();
+  }
+
+  // Recomputes grid dimensions and pixel layout for the current difficulty.
+  // Odd indices are intersections (BLOCK-sized), even indices are street
+  // segments / corners (STREET-sized) - this asymmetry is what makes each
+  // move read as one clear hop between intersections rather than a jump.
+  function computeGeometry() {
+    const s = DIFFICULTY_SETTINGS[difficulty];
+    W = s.W; H = s.H; BLOCK = s.BLOCK; STREET = s.STREET; FOG = s.fog;
+    DW = 2 * W + 1; DH = 2 * H + 1;
+    START = { r: 0, c: 0 };
+    GOAL = { r: H - 1, c: W - 1 };
+    colSizes = Array.from({ length: DW }, (_, i) => (i % 2 === 1 ? BLOCK : STREET));
+    rowSizes = Array.from({ length: DH }, (_, i) => (i % 2 === 1 ? BLOCK : STREET));
+    colX = [0];
+    for (let i = 0; i < DW; i++) colX.push(colX[i] + colSizes[i]);
+    rowY = [0];
+    for (let i = 0; i < DH; i++) rowY.push(rowY[i] + rowSizes[i]);
+    SIZE_W = colX[DW]; SIZE_H = rowY[DH];
+    canvas.width = SIZE_W;
+    canvas.height = SIZE_H;
+  }
+
+  function edgeKey(r1, c1, r2, c2) {
+    if (r1 > r2 || (r1 === r2 && c1 > c2)) { [r1, c1, r2, c2] = [r2, c2, r1, c1]; }
+    return `${r1},${c1}-${r2},${c2}`;
+  }
+
+  function shuffledDirs() {
+    const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    for (let i = dirs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
+    }
+    return dirs;
+  }
+
+  function generateSpanningTree() {
+    const edges = new Set();
+    const visited = Array.from({ length: H }, () => Array(W).fill(false));
+    const stack = [[0, 0]];
+    visited[0][0] = true;
+    while (stack.length) {
+      const [r, c] = stack[stack.length - 1];
+      let advanced = false;
+      for (const [dc, dr] of shuffledDirs()) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= H || nc < 0 || nc >= W || visited[nr][nc]) continue;
+        edges.add(edgeKey(r, c, nr, nc));
+        visited[nr][nc] = true;
+        stack.push([nr, nc]);
+        advanced = true;
+        break;
+      }
+      if (!advanced) stack.pop();
+    }
+    return edges;
+  }
+
+  function addLoopEdges(edges, chance) {
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        if (c + 1 < W) {
+          const k = edgeKey(r, c, r, c + 1);
+          if (!edges.has(k) && Math.random() < chance) edges.add(k);
+        }
+        if (r + 1 < H) {
+          const k = edgeKey(r, c, r + 1, c);
+          if (!edges.has(k) && Math.random() < chance) edges.add(k);
+        }
+      }
+    }
+  }
+
+  function isConnected(edges, blocked, start, goal) {
+    const visited = new Set([start.r + ',' + start.c]);
+    const queue = [start];
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur.r === goal.r && cur.c === goal.c) return true;
+      const neighbors = [[cur.r - 1, cur.c], [cur.r + 1, cur.c], [cur.r, cur.c - 1], [cur.r, cur.c + 1]];
+      for (const [nr, nc] of neighbors) {
+        if (nr < 0 || nr >= H || nc < 0 || nc >= W) continue;
+        const k = edgeKey(cur.r, cur.c, nr, nc);
+        if (!edges.has(k) || blocked.has(k)) continue;
+        const k2 = nr + ',' + nc;
+        if (visited.has(k2)) continue;
+        visited.add(k2);
+        queue.push({ r: nr, c: nc });
+      }
+    }
+    return false;
+  }
+
+  function chooseBlockedEdges(edges, count) {
+    const blocked = new Set();
+    const candidates = [...edges];
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    for (const key of candidates) {
+      if (blocked.size >= count) break;
+      blocked.add(key);
+      if (!isConnected(edges, blocked, START, GOAL)) {
+        blocked.delete(key);
+      }
+    }
+    return blocked;
+  }
+
+  function buildDisplay() {
+    const disp = Array.from({ length: DH }, () => Array(DW).fill(0));
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        disp[2 * r + 1][2 * c + 1] = 1;
+        if (c + 1 < W) {
+          const k = edgeKey(r, c, r, c + 1);
+          if (openEdges.has(k)) disp[2 * r + 1][2 * c + 2] = blockedEdges.has(k) ? 2 : 1;
+        }
+        if (r + 1 < H) {
+          const k = edgeKey(r, c, r + 1, c);
+          if (openEdges.has(k)) disp[2 * r + 2][2 * c + 1] = blockedEdges.has(k) ? 2 : 1;
+        }
+      }
+    }
+    return disp;
+  }
+
+  // Maps a display-grid position back to the underlying edge key, used only
+  // to look up fog-of-war state for connector squares while drawing.
+  function connectorEdgeKey(r, c) {
+    if (r % 2 === 1 && c % 2 === 0 && c > 0 && c < DW - 1) {
+      const mr = (r - 1) / 2;
+      return edgeKey(mr, c / 2 - 1, mr, c / 2);
+    }
+    if (r % 2 === 0 && c % 2 === 1 && r > 0 && r < DH - 1) {
+      const mc = (c - 1) / 2;
+      return edgeKey(r / 2 - 1, mc, r / 2, mc);
+    }
+    return null;
+  }
+
+  function canMove(r, c, nr, nc) {
+    if (nr < 0 || nr >= H || nc < 0 || nc >= W) return false;
+    const k = edgeKey(r, c, nr, nc);
+    return openEdges.has(k) && !blockedEdges.has(k);
+  }
+
+  // Reveals any blocked streets directly connected to the given cell - on
+  // Hard mode, this is the only way blocked streets become visible, so the
+  // player only learns about them once the truck reaches an intersection
+  // next to one.
+  function revealAdjacent(r, c) {
+    const neighbors = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+    neighbors.forEach(([nr, nc]) => {
+      if (nr < 0 || nr >= H || nc < 0 || nc >= W) return;
+      const k = edgeKey(r, c, nr, nc);
+      if (blockedEdges.has(k)) discoveredBlocked.add(k);
+    });
+  }
+
+  function tryMove(dx, dy) {
+    if (gameOver) return;
+    const nr = truck.r + dy, nc = truck.c + dx;
+    if (!canMove(truck.r, truck.c, nr, nc)) return;
+    truck = { r: nr, c: nc };
+    moves++;
+    revealAdjacent(truck.r, truck.c);
+    updateStats();
+    draw();
+    if (truck.r === GOAL.r && truck.c === GOAL.c) {
+      endGame();
+    }
+  }
+
+  function updateStats() {
+    stats.textContent = `Moves: ${moves} | Time: ${elapsed}s`;
+  }
+
+  function resetGame() {
+    if (animFrame) cancelAnimationFrame(animFrame);
+    particles = [];
+    openEdges = generateSpanningTree();
+    addLoopEdges(openEdges, 0.15);
+    const blockCount = Math.max(4, Math.floor((W * H) / 8));
+    blockedEdges = chooseBlockedEdges(openEdges, blockCount);
+    discoveredBlocked = new Set();
+    display = buildDisplay();
+    buildingColorMap = new Map();
+
+    truck = { r: START.r, c: START.c };
+    revealAdjacent(truck.r, truck.c);
+    moves = 0;
+    elapsed = 0;
+    gameOver = false;
+    doused = false;
+    status.textContent = FOG
+      ? 'Get the firetruck to the fire! Watch out — blocked streets are hidden until you get close.'
+      : 'Get the firetruck to the fire! Some streets are blocked by traffic — find another way around.';
+    updateStats();
+    if (clockTimer) clearInterval(clockTimer);
+    clockTimer = setInterval(() => {
+      if (!gameOver) { elapsed++; updateStats(); }
+    }, 1000);
+    draw();
+  }
+
+  function cellCenter(r, c) {
+    return {
+      x: colX[2 * c + 1] + BLOCK / 2,
+      y: rowY[2 * r + 1] + BLOCK / 2,
+    };
+  }
+
+  function endGame() {
+    gameOver = true;
+    doused = true;
+    clearInterval(clockTimer);
+    status.textContent = `You doused the fire! 🚒💦 ${moves} moves, ${elapsed}s.`;
+    const { x, y } = cellCenter(GOAL.r, GOAL.c);
+    spawnSplash(x, y);
+  }
+
+  function spawnSplash(x, y) {
+    particles = [];
+    const COUNT = 18;
+    for (let i = 0; i < COUNT; i++) {
+      const angle = (Math.PI * 2 * i) / COUNT + (Math.random() - 0.5) * 0.4;
+      const speed = 1.4 + Math.random() * 2.2;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.2,
+        life: 0,
+        maxLife: 35 + Math.random() * 20,
+      });
+    }
+    animateParticles();
+  }
+
+  function animateParticles() {
+    particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.12;
+      p.life++;
+    });
+    particles = particles.filter(p => p.life < p.maxLife);
+    draw();
+    if (particles.length > 0) {
+      animFrame = requestAnimationFrame(animateParticles);
+    } else {
+      animFrame = null;
+    }
+  }
+
+  function buildingColorFor(r, c) {
+    const key = r + ',' + c;
+    if (!buildingColorMap.has(key)) {
+      buildingColorMap.set(key, BUILDING_COLORS[Math.floor(Math.random() * BUILDING_COLORS.length)]);
+    }
+    return buildingColorMap.get(key);
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171533';
+    ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+
+    for (let r = 0; r < DH; r++) {
+      for (let c = 0; c < DW; c++) {
+        let val = display[r][c];
+        const x = colX[c], y = rowY[r], w = colSizes[c], h = rowSizes[r];
+
+        if (val === 2 && FOG) {
+          const key = connectorEdgeKey(r, c);
+          if (key && !discoveredBlocked.has(key)) val = 1; // not yet discovered - looks like a normal street
+        }
+
+        if (val === 0) {
+          ctx.fillStyle = buildingColorFor(r, c);
+          ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        } else {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(x, y, w, h);
+          if (val === 2) {
+            ctx.fillStyle = 'rgba(255, 107, 106, 0.35)';
+            ctx.fillRect(x, y, w, h);
+            ctx.font = `${Math.floor(Math.min(w, h) * 0.85)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🚧', x + w / 2, y + h / 2);
+          }
+        }
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const goalPos = cellCenter(GOAL.r, GOAL.c);
+    ctx.font = `${Math.floor(BLOCK * 0.9)}px sans-serif`;
+    ctx.fillText(doused ? '💨' : '🔥', goalPos.x, goalPos.y);
+
+    const truckPos = cellCenter(truck.r, truck.c);
+    ctx.fillText('🚒', truckPos.x, truckPos.y);
+
+    if (particles.length) {
+      ctx.font = `${Math.floor(BLOCK * 0.4)}px sans-serif`;
+      particles.forEach(p => {
+        ctx.globalAlpha = Math.max(0, 1 - p.life / p.maxLife);
+        ctx.fillText('💧', p.x, p.y);
+      });
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  setDifficulty('easy');
+
+  return function cleanup() {
+    clearInterval(clockTimer);
+    if (animFrame) cancelAnimationFrame(animFrame);
+    window.removeEventListener('keydown', keyHandler);
+  };
+}
+
+
+/* =========================================================
+   POWER PATH
+   A rotate-the-tiles circuit puzzle. Each tile shows a wire
+   shape (straight, elbow, T, or cross); clicking rotates it
+   90 degrees. Power flows from a fixed source tile outward
+   through any tiles whose stubs meet edge-to-edge, and the
+   goal is to rotate tiles until the light bulb(s) are lit.
+
+   Generation: a random self-avoiding walk (DFS with
+   backtracking) carves a guaranteed path from the source to
+   each bulb; cells along the path get whatever wire shape and
+   "solved" orientation their required connections call for.
+   Every other cell gets a random wire shape. Then every wire
+   tile's orientation is scrambled — with a few retries if the
+   scramble happens to land on an already-solved (or, in
+   Challenge mode, already-failed) board.
+
+   Challenge mode adds a second bulb and a hazard tile; if the
+   hazard ever gets powered, the wire tiles reshuffle as a
+   penalty rather than ending the game outright.
+   ========================================================= */
+
+// Directions, clockwise: N=0, E=1, S=2, W=3.
+const PW_DELTA = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+const PW_SHAPE_BASE = { straight: [0, 2], elbow: [0, 1], t: [0, 1, 2], cross: [0, 1, 2, 3] };
+const PW_SHAPES = ['straight', 'elbow', 't', 'cross'];
+
+// ---- Tunable settings — safe to hand-edit any of these numbers. ----
+// Grid size per difficulty. tileSize is in pixels.
+const PW_DIFFICULTIES = {
+  easy: { label: '🟢 Easy', rows: 4, cols: 4, tileSize: 76 },
+  medium: { label: '🟡 Medium', rows: 6, cols: 6, tileSize: 62 },
+  hard: { label: '🔴 Hard', rows: 8, cols: 8, tileSize: 50 },
+};
+// Classic mode is always exactly 1 bulb, 0 hazards, at every difficulty.
+// Challenge mode's bulb/hazard counts are looked up per difficulty below,
+// so each tier can scale up independently. hazardMinConn/hazardMaxConn
+// controls how many separate live wires a single hazard tile can have —
+// a hazard becomes dangerous the moment ANY one of its connections gets
+// powered, so more connections = easier to trip up by accident.
+const PW_MODES = {
+  classic: { label: '💡 Classic' },
+  challenge: { label: '⚡ Challenge' },
+};
+const PW_CHALLENGE_CONFIG = {
+  easy: { bulbs: 2, hazards: 1, hazardMinConn: 1, hazardMaxConn: 1 },
+  medium: { bulbs: 3, hazards: 2, hazardMinConn: 1, hazardMaxConn: 2 },
+  hard: { bulbs: 4, hazards: 3, hazardMinConn: 1, hazardMaxConn: 2 },
+};
+
+function pwGetModeConfig(difficultyKey, modeKey) {
+  if (modeKey === 'classic') return { bulbs: 1, hazards: 0, hazardMinConn: 1, hazardMaxConn: 1 };
+  return PW_CHALLENGE_CONFIG[difficultyKey];
+}
+
+function pwOpposite(d) { return (d + 2) % 4; }
+function pwKey(r, c) { return r + ',' + c; }
+function pwInBounds(r, c, rows, cols) { return r >= 0 && r < rows && c >= 0 && c < cols; }
+function pwRotateConns(base, o) { return base.map(d => (d + o) % 4).sort((a, b) => a - b); }
+function pwRandInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
+function pwShuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function pwFindOrientation(shape, requiredSorted) {
+  const base = PW_SHAPE_BASE[shape];
+  for (let o = 0; o < 4; o++) {
+    if (JSON.stringify(pwRotateConns(base, o)) === JSON.stringify(requiredSorted)) return o;
+  }
+  return null;
+}
+
+function pwDirectionBetween(a, b) {
+  for (let d = 0; d < 4; d++) {
+    if (a.r + PW_DELTA[d][0] === b.r && a.c + PW_DELTA[d][1] === b.c) return d;
+  }
+  return null;
+}
+
+// Self-avoiding randomized DFS from source to target. `blocked` holds
+// cell keys (e.g. other bulbs) that may not be routed through, except
+// as the walk's own final target.
+function pwCarvePath(source, target, rows, cols, blocked) {
+  const visited = new Set([pwKey(source.r, source.c)]);
+  const path = [source];
+  function dfs(cell) {
+    if (cell.r === target.r && cell.c === target.c) return true;
+    for (const d of pwShuffle([0, 1, 2, 3])) {
+      const nr = cell.r + PW_DELTA[d][0], nc = cell.c + PW_DELTA[d][1];
+      if (!pwInBounds(nr, nc, rows, cols)) continue;
+      const k = pwKey(nr, nc);
+      if (visited.has(k)) continue;
+      const isTarget = (nr === target.r && nc === target.c);
+      if (!isTarget && blocked.has(k)) continue;
+      visited.add(k);
+      path.push({ r: nr, c: nc });
+      if (dfs({ r: nr, c: nc })) return true;
+      path.pop();
+    }
+    return false;
+  }
+  return dfs(source) ? path : null;
+}
+
+function pwGetConnections(cell) {
+  if (cell.type !== 'wire') return cell.fixedDirs;
+  return pwRotateConns(PW_SHAPE_BASE[cell.shape], cell.orientation);
+}
+
+function pwComputePowered(grid, sourcePos, rows, cols) {
+  const powered = new Set([pwKey(sourcePos.r, sourcePos.c)]);
+  const queue = [sourcePos];
+  while (queue.length) {
+    const cur = queue.shift();
+    const cell = grid[cur.r][cur.c];
+    const conns = pwGetConnections(cell);
+    for (const d of conns) {
+      const nr = cur.r + PW_DELTA[d][0], nc = cur.c + PW_DELTA[d][1];
+      if (!pwInBounds(nr, nc, rows, cols)) continue;
+      const k = pwKey(nr, nc);
+      if (powered.has(k)) continue;
+      const neighbor = grid[nr][nc];
+      const neighborConns = pwGetConnections(neighbor);
+      if (neighborConns.includes(pwOpposite(d))) {
+        powered.add(k);
+        queue.push({ r: nr, c: nc });
+      }
+    }
+  }
+  return powered;
+}
+
+function pwGenerate(difficultyKey, modeKey) {
+  const { rows, cols } = PW_DIFFICULTIES[difficultyKey];
+  const { bulbs: bulbCount, hazards: hazardCount, hazardMinConn, hazardMaxConn } = pwGetModeConfig(difficultyKey, modeKey);
+
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const grid = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) row.push({ r, c, type: 'wire', shape: null, orientation: 0, requiredDirs: new Set() });
+      grid.push(row);
+    }
+
+    const sourcePos = { r: pwRandInt(0, rows - 1), c: 0 };
+    const bulbPositions = [];
+    let bulbTries = 0;
+    while (bulbPositions.length < bulbCount && bulbTries < 200) {
+      bulbTries++;
+      const cand = { r: pwRandInt(0, rows - 1), c: cols - 1 };
+      if (!bulbPositions.some(b => b.r === cand.r && b.c === cand.c)) bulbPositions.push(cand);
+    }
+    if (bulbPositions.length < bulbCount) continue;
+
+    const allBulbKeys = new Set(bulbPositions.map(b => pwKey(b.r, b.c)));
+    const allPaths = [];
+    let carveOk = true;
+    for (const bulbPos of bulbPositions) {
+      const path = pwCarvePath(sourcePos, bulbPos, rows, cols, allBulbKeys);
+      if (!path) { carveOk = false; break; }
+      allPaths.push(path);
+    }
+    if (!carveOk) continue;
+
+    for (const path of allPaths) {
+      for (let i = 0; i < path.length; i++) {
+        const cell = grid[path[i].r][path[i].c];
+        if (i > 0) cell.requiredDirs.add(pwDirectionBetween(path[i], path[i - 1]));
+        if (i < path.length - 1) cell.requiredDirs.add(pwDirectionBetween(path[i], path[i + 1]));
+      }
+    }
+
+    const sourceCell = grid[sourcePos.r][sourcePos.c];
+    sourceCell.type = 'source';
+    const sourceDirs = new Set();
+    allPaths.forEach(path => sourceDirs.add(pwDirectionBetween(sourcePos, path[1])));
+    sourceCell.fixedDirs = Array.from(sourceDirs);
+
+    bulbPositions.forEach((bulbPos, i) => {
+      const bulbCell = grid[bulbPos.r][bulbPos.c];
+      bulbCell.type = 'bulb';
+      const path = allPaths[i];
+      bulbCell.fixedDirs = [pwDirectionBetween(bulbPos, path[path.length - 2])];
+    });
+
+    const decoyCandidates = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const cell = grid[r][c];
+      if (cell.type === 'wire' && cell.requiredDirs.size === 0) decoyCandidates.push(cell);
+    }
+    const hazardCells = [];
+    if (hazardCount > 0) {
+      const shuffled = pwShuffle(decoyCandidates);
+      for (const hc of shuffled) {
+        if (hazardCells.length >= hazardCount) break;
+        // A hazard's stub(s) must never face a source or bulb tile directly —
+        // those can't ever connect back to it, which would waste the stub
+        // and make that hazard impossible to accidentally trigger.
+        const validDirs = [0, 1, 2, 3].filter(d => {
+          const nr = hc.r + PW_DELTA[d][0], nc = hc.c + PW_DELTA[d][1];
+          if (!pwInBounds(nr, nc, rows, cols)) return false;
+          const neighborType = grid[nr][nc].type;
+          return neighborType !== 'source' && neighborType !== 'bulb';
+        });
+        if (!validDirs.length) continue; // fully boxed in by special tiles, try another cell
+        hc.type = 'hazard';
+        const connCount = pwRandInt(hazardMinConn, Math.min(hazardMaxConn, validDirs.length));
+        hc.fixedDirs = pwShuffle(validDirs).slice(0, connCount);
+        hazardCells.push(hc);
+      }
+      if (hazardCells.length < hazardCount) continue;
+    }
+
+    let shapeAssignFail = false;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const cell = grid[r][c];
+      if (cell.type !== 'wire') continue;
+      const req = Array.from(cell.requiredDirs).sort((a, b) => a - b);
+      if (req.length === 0) {
+        cell.shape = PW_SHAPES[pwRandInt(0, PW_SHAPES.length - 1)];
+        cell.solvedOrientation = 0;
+      } else if (req.length === 2) {
+        const isOpposite = (req[0] + 2) % 4 === req[1];
+        cell.shape = isOpposite ? 'straight' : 'elbow';
+        const o = pwFindOrientation(cell.shape, req);
+        if (o === null) { shapeAssignFail = true; break; }
+        cell.solvedOrientation = o;
+      } else if (req.length === 3) {
+        cell.shape = 't';
+        const o = pwFindOrientation('t', req);
+        if (o === null) { shapeAssignFail = true; break; }
+        cell.solvedOrientation = o;
+      } else {
+        cell.shape = 'cross';
+        cell.solvedOrientation = 0;
+      }
+    }
+    if (shapeAssignFail) continue;
+
+    return { grid, sourcePos, bulbPositions, hazardCells, rows, cols };
+  }
+  return null; // should be unreachable in practice on any real grid size
+}
+
+// Randomizes every wire tile's orientation, retrying a few times if the
+// result happens to already be solved or (in Challenge mode) already
+// energizes a hazard, so play always starts from a genuine puzzle.
+function pwScramble(puzzle) {
+  const { grid, rows, cols } = puzzle;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const cell = grid[r][c];
+      if (cell.type === 'wire') cell.orientation = pwRandInt(0, 3);
+    }
+    const powered = pwComputePowered(grid, puzzle.sourcePos, rows, cols);
+    const allBulbsLit = puzzle.bulbPositions.every(b => powered.has(pwKey(b.r, b.c)));
+    const anyHazardLit = puzzle.hazardCells.some(h => powered.has(pwKey(h.r, h.c)));
+    if (!allBulbsLit && !anyHazardLit) return;
+  }
+  // extremely unlikely fallback: leave the last attempt in place
+}
+
+function initPowerPath(container) {
+  let screen = 'settings'; // 'settings' | 'playing'
+  let difficultyKey = 'easy';
+  let modeKey = 'classic';
+  let puzzle = null;
+  let won = false;
+  let locked = false;
+  let tileEls = null; // 2D array of { root, wrap, hub, stubs }
+
+  let statusEl = null, warningEl = null, gridEl = null, actionsEl = null;
+
+  const wrap = document.createElement('div');
+  container.appendChild(wrap);
+
+  function render() {
+    wrap.innerHTML = '';
+    if (screen === 'settings') renderSettingsScreen();
+    else renderPlayScreen();
+  }
+
+  function pwChip(label, active, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn' + (active ? ' active' : '');
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function pwSettingsGroup(label, children) {
+    const group = document.createElement('div');
+    group.className = 'mp-settings-group';
+    const labelEl = document.createElement('div');
+    labelEl.className = 'mp-settings-label';
+    labelEl.textContent = label;
+    group.appendChild(labelEl);
+    const row = document.createElement('div');
+    row.className = 'chip-toggle';
+    children.forEach(c => row.appendChild(c));
+    group.appendChild(row);
+    return group;
+  }
+
+  function renderSettingsScreen() {
+    const panel = document.createElement('div');
+    panel.className = 'game-panel';
+
+    const title = document.createElement('div');
+    title.className = 'status-line';
+    title.textContent = '💡 Rotate the wires to power the bulb!';
+    panel.appendChild(title);
+
+    panel.appendChild(pwSettingsGroup('Difficulty', Object.entries(PW_DIFFICULTIES).map(([key, cfg]) =>
+      pwChip(cfg.label, difficultyKey === key, () => { difficultyKey = key; render(); }))));
+
+    panel.appendChild(pwSettingsGroup('Mode', Object.entries(PW_MODES).map(([key, cfg]) =>
+      pwChip(cfg.label, modeKey === key, () => { modeKey = key; render(); }))));
+
+    if (modeKey === 'challenge') {
+      const cfg = pwGetModeConfig(difficultyKey, modeKey);
+      const note = document.createElement('div');
+      note.className = 'ng-stats';
+      const bulbWord = cfg.bulbs > 1 ? `all ${cfg.bulbs} bulbs` : 'the bulb';
+      const hazardWord = cfg.hazards > 1 ? `${cfg.hazards} hazards` : 'the hazard';
+      note.textContent = `⚡ Challenge: light ${bulbWord}, but never power the 💥 ${hazardWord}!`;
+      panel.appendChild(note);
+    }
+
+    const startBtn = document.createElement('button');
+    startBtn.className = 'primary-btn';
+    startBtn.textContent = '▶ Start';
+    startBtn.addEventListener('click', startGame);
+    panel.appendChild(startBtn);
+
+    wrap.appendChild(panel);
+  }
+
+  function startGame() {
+    puzzle = pwGenerate(difficultyKey, modeKey);
+    pwScramble(puzzle);
+    won = false;
+    locked = false;
+    screen = 'playing';
+    render();
+  }
+
+  function renderPlayScreen() {
+    const panel = document.createElement('div');
+    panel.className = 'game-panel';
+
+    const topbar = document.createElement('div');
+    topbar.className = 'mp-topbar';
+    const menuBtn = document.createElement('button');
+    menuBtn.className = 'mp-menu-btn';
+    menuBtn.textContent = '◀ Change Settings';
+    menuBtn.addEventListener('click', () => { screen = 'settings'; render(); });
+    topbar.appendChild(menuBtn);
+    panel.appendChild(topbar);
+
+    statusEl = document.createElement('div');
+    statusEl.className = 'status-line';
+    panel.appendChild(statusEl);
+
+    warningEl = document.createElement('div');
+    warningEl.className = 'pw-warning-banner';
+    panel.appendChild(warningEl);
+
+    const scroller = document.createElement('div');
+    scroller.className = 'pw-grid-scroll';
+    gridEl = document.createElement('div');
+    gridEl.className = 'pw-grid';
+    const { rows, cols, tileSize } = PW_DIFFICULTIES[difficultyKey];
+    gridEl.style.gridTemplateColumns = `repeat(${cols}, ${tileSize}px)`;
+    gridEl.style.gridTemplateRows = `repeat(${rows}, ${tileSize}px)`;
+    scroller.appendChild(gridEl);
+    panel.appendChild(scroller);
+
+    actionsEl = document.createElement('div');
+    actionsEl.className = 'sb-controls-row';
+    panel.appendChild(actionsEl);
+
+    wrap.appendChild(panel);
+
+    buildGridElements(tileSize);
+    refreshPowerState();
+    renderActions();
+  }
+
+  function pwIconFor(cell) {
+    if (cell.type === 'source') return '⚡';
+    if (cell.type === 'bulb') return '💡';
+    if (cell.type === 'hazard') return '💥';
+    return '';
+  }
+
+  function buildGridElements(tileSize) {
+    const { rows, cols } = puzzle;
+    tileEls = [];
+    for (let r = 0; r < rows; r++) {
+      const rowEls = [];
+      for (let c = 0; c < cols; c++) {
+        const cell = puzzle.grid[r][c];
+        const root = document.createElement(cell.type === 'wire' ? 'button' : 'div');
+        root.className = 'pw-tile' + (cell.type !== 'wire' ? ' pw-special' : '');
+        root.style.width = tileSize + 'px';
+        root.style.height = tileSize + 'px';
+
+        const wrapEl = document.createElement('div');
+        wrapEl.className = 'pw-wire-wrap';
+        const hubEl = document.createElement('div');
+        hubEl.className = 'pw-hub';
+        wrapEl.appendChild(hubEl);
+
+        const stubs = {};
+        if (cell.type === 'wire') {
+          PW_SHAPE_BASE[cell.shape].forEach(d => {
+            const stub = document.createElement('div');
+            stub.className = 'pw-stub pw-stub-' + d;
+            wrapEl.appendChild(stub);
+            stubs[d] = stub;
+          });
+          wrapEl.style.transform = `rotate(${cell.orientation * 90}deg)`;
+          root.addEventListener('click', () => onTileClick(cell));
+        } else {
+          cell.fixedDirs.forEach(d => {
+            const stub = document.createElement('div');
+            stub.className = 'pw-stub pw-stub-' + d;
+            wrapEl.appendChild(stub);
+            stubs[d] = stub;
+          });
+        }
+        root.appendChild(wrapEl);
+
+        const icon = pwIconFor(cell);
+        if (icon) {
+          const iconEl = document.createElement('div');
+          iconEl.className = 'pw-icon';
+          iconEl.textContent = icon;
+          root.appendChild(iconEl);
+        }
+
+        gridEl.appendChild(root);
+        rowEls.push({ root, wrap: wrapEl, hub: hubEl, stubs });
+      }
+      tileEls.push(rowEls);
+    }
+  }
+
+  function onTileClick(cell) {
+    if (locked || won) return;
+    cell.orientation = (cell.orientation + 1) % 4;
+    tileEls[cell.r][cell.c].wrap.style.transform = `rotate(${cell.orientation * 90}deg)`;
+    refreshPowerState();
+  }
+
+  function applyVisual(cell, isLit, isHazardLit) {
+    const els = tileEls[cell.r][cell.c];
+    els.root.classList.toggle('pw-lit', isLit && !isHazardLit);
+    els.root.classList.toggle('pw-hazard-lit', isHazardLit);
+  }
+
+  function refreshPowerState() {
+    const { rows, cols } = puzzle;
+    const powered = pwComputePowered(puzzle.grid, puzzle.sourcePos, rows, cols);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const cell = puzzle.grid[r][c];
+      const isLit = powered.has(pwKey(r, c));
+      const isHazard = cell.type === 'hazard' && isLit;
+      applyVisual(cell, isLit, isHazard);
+    }
+
+    const allBulbsLit = puzzle.bulbPositions.every(b => powered.has(pwKey(b.r, b.c)));
+    const hazardLit = puzzle.hazardCells.some(h => powered.has(pwKey(h.r, h.c)));
+
+    // Hazard takes priority over winning — if a move lights the hazard at
+    // the same time as the bulb(s), that's still a short circuit, not a win.
+    if (hazardLit) {
+      locked = true;
+      statusEl.textContent = '⚡ Power reached the hazard!';
+      warningEl.textContent = '💥 Short circuit! Rewiring the grid...';
+      renderActions();
+      setTimeout(() => {
+        pwScramble(puzzle);
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const cell = puzzle.grid[r][c];
+          if (cell.type === 'wire') tileEls[r][c].wrap.style.transform = `rotate(${cell.orientation * 90}deg)`;
+        }
+        locked = false;
+        warningEl.textContent = '';
+        refreshPowerState();
+      }, 900);
+      return;
+    }
+    if (allBulbsLit) {
+      won = true;
+      statusEl.textContent = puzzle.bulbPositions.length > 1 ? `💡 All ${puzzle.bulbPositions.length} bulbs lit! Power restored!` : '💡 Power restored! You did it!';
+      warningEl.textContent = '';
+      renderActions();
+      return;
+    }
+    statusEl.textContent = 'Rotate the tiles to route power to the bulb!';
+  }
+
+  function renderActions() {
+    actionsEl.innerHTML = '';
+    if (!won) return;
+    const againBtn = document.createElement('button');
+    againBtn.className = 'primary-btn';
+    againBtn.textContent = '🔁 New Puzzle';
+    againBtn.addEventListener('click', startGame);
+    actionsEl.appendChild(againBtn);
+  }
+
+  render();
+}
+
+
+/* =========================================================
+   MAZE RUNNER (core version)
+   A true perfect maze (recursive backtracking - a spanning
+   tree, so there is exactly one path between any two cells,
+   with genuine dead ends and no shortcut loops) at every
+   difficulty. Difficulty controls maze size. This is the base
+   version - breadcrumbs, fog of war, minimap, hints, and an
+   icon picker will be layered on in later passes.
+   ========================================================= */
+const MZ_DIFFICULTY = {
+  easy:   { W: 10, H: 8,  BLOCK: 30, STREET: 12 },
+  medium: { W: 14, H: 10, BLOCK: 24, STREET: 10 },
+  hard:   { W: 18, H: 13, BLOCK: 20, STREET: 8 },
+};
+
+function initMazeRunner(container) {
+  let difficulty = 'easy';
+  let W, H, BLOCK, STREET, DW, DH, colSizes, rowSizes, colX, rowY, SIZE_W, SIZE_H;
+  let START, GOAL, openEdges, display;
+  let player, moves, gameOver;
+  let breadcrumbsOn = true, fogOn = false;
+  let visited, revealed, solutionShown, solutionCells, hintCells, hintTimer;
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const diffBtns = {};
+  ['easy', 'medium', 'hard'].forEach(d => {
+    const btn = makeChip(d[0].toUpperCase() + d.slice(1), () => setDifficulty(d));
+    diffBtns[d] = btn;
+    diffRow.appendChild(btn);
+  });
+  wrap.appendChild(diffRow);
+
+  const optionRow = document.createElement('div');
+  optionRow.className = 'chip-toggle';
+  const breadcrumbsBtn = makeChip('Breadcrumbs: On', toggleBreadcrumbs);
+  breadcrumbsBtn.classList.add('active');
+  const fogBtn = makeChip('Fog of War: Off', toggleFog);
+  optionRow.appendChild(breadcrumbsBtn);
+  optionRow.appendChild(fogBtn);
+  wrap.appendChild(optionRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const stats = document.createElement('div');
+  stats.className = 'maze-stats';
+  panel.appendChild(stats);
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'maze-canvas';
+  const ctx = canvas.getContext('2d');
+  panel.appendChild(canvas);
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+  panel.appendChild(dpad);
+
+  const actionRow = document.createElement('div');
+  actionRow.className = 'chip-toggle';
+  const hintBtn = makeChip('Hint', showHint);
+  const solutionBtn = makeChip('Show Solution', toggleSolution);
+  actionRow.appendChild(hintBtn);
+  actionRow.appendChild(solutionBtn);
+  panel.appendChild(actionRow);
+
+  const newMazeBtn = document.createElement('button');
+  newMazeBtn.className = 'primary-btn';
+  newMazeBtn.textContent = 'New maze';
+  newMazeBtn.addEventListener('click', resetGame);
+  panel.appendChild(newMazeBtn);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => tryMove(dx, dy));
+    return b;
+  }
+
+  function keyHandler(e) {
+    const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (map[e.key]) {
+      e.preventDefault();
+      tryMove(map[e.key][0], map[e.key][1]);
+    }
+  }
+  window.addEventListener('keydown', keyHandler);
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === d));
+    computeGeometry();
+    resetGame();
+  }
+
+  function computeGeometry() {
+    const s = MZ_DIFFICULTY[difficulty];
+    W = s.W; H = s.H; BLOCK = s.BLOCK; STREET = s.STREET;
+    DW = 2 * W + 1; DH = 2 * H + 1;
+    START = { r: 0, c: 0 };
+    GOAL = { r: H - 1, c: W - 1 };
+    colSizes = Array.from({ length: DW }, (_, i) => (i % 2 === 1 ? BLOCK : STREET));
+    rowSizes = Array.from({ length: DH }, (_, i) => (i % 2 === 1 ? BLOCK : STREET));
+    colX = [0];
+    for (let i = 0; i < DW; i++) colX.push(colX[i] + colSizes[i]);
+    rowY = [0];
+    for (let i = 0; i < DH; i++) rowY.push(rowY[i] + rowSizes[i]);
+    SIZE_W = colX[DW]; SIZE_H = rowY[DH];
+    canvas.width = SIZE_W;
+    canvas.height = SIZE_H;
+  }
+
+  function edgeKey(r1, c1, r2, c2) {
+    if (r1 > r2 || (r1 === r2 && c1 > c2)) { [r1, c1, r2, c2] = [r2, c2, r1, c1]; }
+    return `${r1},${c1}-${r2},${c2}`;
+  }
+
+  function shuffledDirs() {
+    const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    for (let i = dirs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
+    }
+    return dirs;
+  }
+
+  // Randomized Prim's algorithm: grows the maze outward from a random
+  // frontier of candidate edges rather than one continuous depth-first
+  // path. This produces many more short dead-end spurs scattered through
+  // the maze instead of a few long, easy-to-trace corridors, which is
+  // what makes wrong turns much less obvious at a glance.
+  function generateMaze() {
+    const inMaze = Array.from({ length: H }, () => Array(W).fill(false));
+    const edges = new Set();
+    const frontier = [];
+
+    function addFrontier(r, c) {
+      shuffledDirs().forEach(([dc, dr]) => {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= H || nc < 0 || nc >= W) return;
+        if (!inMaze[nr][nc]) frontier.push({ r, c, nr, nc });
+      });
+    }
+
+    inMaze[0][0] = true;
+    addFrontier(0, 0);
+
+    while (frontier.length) {
+      const idx = Math.floor(Math.random() * frontier.length);
+      const edge = frontier.splice(idx, 1)[0];
+      if (inMaze[edge.nr][edge.nc]) continue; // already reached via a shorter branch
+      edges.add(edgeKey(edge.r, edge.c, edge.nr, edge.nc));
+      inMaze[edge.nr][edge.nc] = true;
+      addFrontier(edge.nr, edge.nc);
+    }
+    return edges;
+  }
+
+  function buildDisplay() {
+    const disp = Array.from({ length: DH }, () => Array(DW).fill(0));
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        disp[2 * r + 1][2 * c + 1] = 1;
+        if (c + 1 < W && openEdges.has(edgeKey(r, c, r, c + 1))) disp[2 * r + 1][2 * c + 2] = 1;
+        if (r + 1 < H && openEdges.has(edgeKey(r, c, r + 1, c))) disp[2 * r + 2][2 * c + 1] = 1;
+      }
+    }
+    return disp;
+  }
+
+  function canMove(r, c, nr, nc) {
+    if (nr < 0 || nr >= H || nc < 0 || nc >= W) return false;
+    return openEdges.has(edgeKey(r, c, nr, nc));
+  }
+
+  // Reveals a maze cell and everything directly touching it (the 4
+  // connector segments and the 4 neighboring cells, whether or not a wall
+  // separates them) - this is what lets fog of war show "what's one step
+  // in every direction" without giving away anything further away.
+  function revealCell(r, c) {
+    revealed.add(`${2 * r + 1},${2 * c + 1}`);
+
+    // The 4 wall corners touching this cell are always visible, regardless
+    // of what's beyond them.
+    [[2 * r, 2 * c], [2 * r, 2 * c + 2], [2 * r + 2, 2 * c], [2 * r + 2, 2 * c + 2]]
+      .forEach(([rr, cc]) => revealed.add(`${rr},${cc}`));
+
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+      // The connector toward this neighbor - or the maze's outer border
+      // wall, if this cell is on an edge - is always visible; that's what
+      // lets you tell which directions are open. The neighboring cell
+      // itself is only revealed if that connector is actually open (a wall
+      // blocks the view of whatever is behind it), and only exists at all
+      // if it's in bounds.
+      revealed.add(`${2 * r + 1 + dr},${2 * c + 1 + dc}`);
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= H || nc < 0 || nc >= W) return;
+      if (openEdges.has(edgeKey(r, c, nr, nc))) {
+        revealed.add(`${2 * nr + 1},${2 * nc + 1}`);
+      }
+    });
+  }
+
+  function bfsPath(from, to) {
+    const key = (r, c) => `${r},${c}`;
+    const cameFrom = new Map([[key(from.r, from.c), null]]);
+    const queue = [from];
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur.r === to.r && cur.c === to.c) break;
+      [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+        const nr = cur.r + dr, nc = cur.c + dc;
+        if (!canMove(cur.r, cur.c, nr, nc)) return;
+        const k = key(nr, nc);
+        if (cameFrom.has(k)) return;
+        cameFrom.set(k, cur);
+        queue.push({ r: nr, c: nc });
+      });
+    }
+    const path = [];
+    let cur = to;
+    while (cur) {
+      path.unshift(cur);
+      cur = cameFrom.get(key(cur.r, cur.c));
+    }
+    return path;
+  }
+
+  // Builds the set of display-grid positions (intersections + the
+  // connectors between them) covering a path, so a highlighted route
+  // renders as one continuous trail rather than disconnected dots.
+  function pathToDisplayKeys(path) {
+    const keys = new Set();
+    path.forEach((cell, i) => {
+      keys.add(`${2 * cell.r + 1},${2 * cell.c + 1}`);
+      if (i > 0) {
+        const prev = path[i - 1];
+        keys.add(`${prev.r + cell.r + 1},${prev.c + cell.c + 1}`);
+      }
+    });
+    return keys;
+  }
+
+  function toggleBreadcrumbs() {
+    breadcrumbsOn = !breadcrumbsOn;
+    breadcrumbsBtn.textContent = `Breadcrumbs: ${breadcrumbsOn ? 'On' : 'Off'}`;
+    breadcrumbsBtn.classList.toggle('active', breadcrumbsOn);
+    draw();
+  }
+
+  function toggleFog() {
+    fogOn = !fogOn;
+    fogBtn.textContent = `Fog of War: ${fogOn ? 'On' : 'Off'}`;
+    fogBtn.classList.toggle('active', fogOn);
+    draw();
+  }
+
+  function showHint() {
+    if (gameOver) return;
+    const path = bfsPath(player, GOAL);
+    if (path.length <= 1) return;
+    const nextSteps = path.slice(0, Math.min(5, path.length));
+    hintCells = pathToDisplayKeys(nextSteps);
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hintCells = new Set(); draw(); }, 3000);
+    draw();
+  }
+
+  function toggleSolution() {
+    solutionShown = !solutionShown;
+    solutionBtn.textContent = solutionShown ? 'Hide Solution' : 'Show Solution';
+    solutionBtn.classList.toggle('active', solutionShown);
+    updateSolutionOverlay();
+    draw();
+  }
+
+  function updateSolutionOverlay() {
+    if (!solutionShown) { solutionCells = new Set(); return; }
+    const path = bfsPath(player, GOAL);
+    solutionCells = pathToDisplayKeys(path);
+  }
+
+  function tryMove(dx, dy) {
+    if (gameOver) return;
+    const nr = player.r + dy, nc = player.c + dx;
+    if (!canMove(player.r, player.c, nr, nc)) return;
+    player = { r: nr, c: nc };
+    moves++;
+    visited.add(`${nr},${nc}`);
+    revealCell(nr, nc);
+    hintCells = new Set();
+    clearTimeout(hintTimer);
+    updateSolutionOverlay();
+    updateStats();
+    draw();
+    if (player.r === GOAL.r && player.c === GOAL.c) endGame();
+  }
+
+  function updateStats() {
+    stats.textContent = `Moves: ${moves}`;
+  }
+
+  function resetGame() {
+    openEdges = generateMaze();
+    display = buildDisplay();
+    player = { r: START.r, c: START.c };
+    moves = 0;
+    gameOver = false;
+    visited = new Set([`${START.r},${START.c}`]);
+    revealed = new Set();
+    revealCell(START.r, START.c);
+    solutionShown = false;
+    solutionCells = new Set();
+    hintCells = new Set();
+    clearTimeout(hintTimer);
+    solutionBtn.textContent = 'Show Solution';
+    solutionBtn.classList.remove('active');
+    status.textContent = 'Find your way to the flag!';
+    updateStats();
+    draw();
+  }
+
+  function cellCenter(r, c) {
+    return { x: colX[2 * c + 1] + BLOCK / 2, y: rowY[2 * r + 1] + BLOCK / 2 };
+  }
+
+  function endGame() {
+    gameOver = true;
+    status.textContent = `You made it! 🎉 ${moves} moves.`;
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171533';
+    ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+
+    for (let r = 0; r < DH; r++) {
+      for (let c = 0; c < DW; c++) {
+        const key = `${r},${c}`;
+        const x = colX[c], y = rowY[r], w = colSizes[c], h = rowSizes[r];
+        const isRevealed = !fogOn || revealed.has(key);
+        const isHighlighted = solutionCells.has(key) || hintCells.has(key);
+
+        if (!isRevealed && !isHighlighted) {
+          ctx.fillStyle = '#100f24';
+          ctx.fillRect(x, y, w, h);
+          continue;
+        }
+
+        if (display[r][c] === 1) {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(x, y, w, h);
+        } else {
+          ctx.fillStyle = '#2a2560';
+          ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        }
+
+        if (solutionCells.has(key)) {
+          ctx.fillStyle = 'rgba(61, 220, 151, 0.35)';
+          ctx.fillRect(x, y, w, h);
+        } else if (hintCells.has(key)) {
+          ctx.fillStyle = 'rgba(255, 201, 60, 0.4)';
+          ctx.fillRect(x, y, w, h);
+        }
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (breadcrumbsOn) {
+      ctx.fillStyle = 'rgba(253, 251, 247, 0.5)';
+      visited.forEach(key => {
+        const [r, c] = key.split(',').map(Number);
+        if (r === player.r && c === player.c) return;
+        const pos = cellCenter(r, c);
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, BLOCK * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    ctx.font = `${Math.floor(BLOCK * 0.8)}px sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    const goalKey = `${2 * GOAL.r + 1},${2 * GOAL.c + 1}`;
+    if (!fogOn || revealed.has(goalKey) || solutionCells.has(goalKey)) {
+      const goalPos = cellCenter(GOAL.r, GOAL.c);
+      ctx.fillText('🏁', goalPos.x, goalPos.y);
+    }
+
+    const playerPos = cellCenter(player.r, player.c);
+    ctx.fillText('🔵', playerPos.x, playerPos.y);
+  }
+
+  setDifficulty('easy');
+
+  return function cleanup() {
+    clearTimeout(hintTimer);
+    window.removeEventListener('keydown', keyHandler);
+  };
+}
+
+/* =========================================================
+   DUNGEON CRAWL (character creation - part 1)
+   This first pass is just the hero-creation screen: pick a
+   shape (each with a distinct hazard-related ability), pick 2
+   of 3 color powers (which determine both the hero's mixed
+   color and which gate colors they can pass through later),
+   and choose how many levels a run should be. No dungeon
+   gameplay yet - that comes in a future pass. Uses the same
+   colored-SVG-shape rendering approach as Pattern Game and
+   Cipher Quest for visual consistency.
+   ========================================================= */
+const DG_SHAPES = [
+  { id: 'circle', name: 'Circle', desc: 'Permanently floats over pits — no need to activate it.' },
+  { id: 'square', name: 'Square', desc: 'Permanently immune to lava — walks right through unharmed.' },
+  { id: 'triangle', name: 'Triangle', desc: 'Smashes through boulders blocking a corridor.' },
+];
+const DG_SHAPE_MARKUP = {
+  circle: '<circle cx="50" cy="50" r="40"/>',
+  square: '<rect x="14" y="14" width="72" height="72" rx="10"/>',
+  triangle: '<polygon points="50,12 90,85 10,85"/>',
+};
+const DG_COLORS = [
+  { id: 'red', name: 'Red', hex: '#e63946' },
+  { id: 'blue', name: 'Blue', hex: '#3a86ff' },
+  { id: 'yellow', name: 'Yellow', hex: '#ffd60a' },
+];
+const DG_MIX = {
+  blue_red: { name: 'Purple', hex: '#8338ec' },
+  red_yellow: { name: 'Orange', hex: '#fb8500' },
+  blue_yellow: { name: 'Green', hex: '#38b000' },
+};
+const DG_LEVEL_OPTIONS = [
+  { id: 'short', label: 'Short (3 levels)', count: 3 },
+  { id: 'medium', label: 'Medium (5 levels)', count: 5 },
+  { id: 'long', label: 'Long (8 levels)', count: 8 },
+];
+
+const DG_GRID_COLS = 4, DG_GRID_ROWS = 4, DG_ROOM_W = 5, DG_ROOM_H = 4, DG_GAP = 2, DG_TILE = 20;
+const DG_TOTAL_COLS = DG_GRID_COLS * DG_ROOM_W + (DG_GRID_COLS - 1) * DG_GAP;
+const DG_TOTAL_ROWS = DG_GRID_ROWS * DG_ROOM_H + (DG_GRID_ROWS - 1) * DG_GAP;
+
+// Generates a room graph (Prim's spanning tree + extra loop edges, same
+// technique as Maze Runner, but one graph node = one room instead of one
+// tile) and decides which extra edges are gated. Tree edges are always
+// left open so there's always a guaranteed gate-free path to the goal
+// room; only bonus loop edges can be gates.
+function dgSlotKey(r1, c1, r2, c2) {
+  if (r1 > r2 || (r1 === r2 && c1 > c2)) [r1, c1, r2, c2] = [r2, c2, r1, c1];
+  return `${r1},${c1}-${r2},${c2}`;
+}
+
+function dgGenerateTopology() {
+  const inTree = Array.from({ length: DG_GRID_ROWS }, () => Array(DG_GRID_COLS).fill(false));
+  const treeEdges = new Set();
+  const frontier = [];
+  const addFrontier = (r, c) => {
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= DG_GRID_ROWS || nc < 0 || nc >= DG_GRID_COLS) return;
+      if (!inTree[nr][nc]) frontier.push({ r, c, nr, nc });
+    });
+  };
+  inTree[0][0] = true;
+  addFrontier(0, 0);
+  while (frontier.length) {
+    const e = frontier.splice(Math.floor(Math.random() * frontier.length), 1)[0];
+    if (inTree[e.nr][e.nc]) continue;
+    treeEdges.add(dgSlotKey(e.r, e.c, e.nr, e.nc));
+    inTree[e.nr][e.nc] = true;
+    addFrontier(e.nr, e.nc);
+  }
+  const allEdges = new Set(treeEdges);
+  for (let r = 0; r < DG_GRID_ROWS; r++) {
+    for (let c = 0; c < DG_GRID_COLS; c++) {
+      if (c + 1 < DG_GRID_COLS && Math.random() < 0.35) allEdges.add(dgSlotKey(r, c, r, c + 1));
+      if (r + 1 < DG_GRID_ROWS && Math.random() < 0.35) allEdges.add(dgSlotKey(r, c, r + 1, c));
+    }
+  }
+  return allEdges;
+}
+
+function dgIsPassableForHero(deco, shape, colors) {
+  if (!deco) return true;
+  if (deco.kind === 'gate') return colors.includes(deco.color.id);
+  if (deco.kind === 'hazard') return (deco.hazard === 'pit' && shape === 'circle') || (deco.hazard === 'lava' && shape === 'square');
+  if (deco.kind === 'boulder') return shape === 'triangle';
+  return true;
+}
+
+// BFS over the room graph, treating an edge as usable only if this
+// specific hero (their shape + their 2 chosen colors) could actually get
+// through whatever is decorating it.
+function dgHeroCanReachGoal(allEdges, decorations, shape, colors, goalR, goalC) {
+  const visited = new Set(['0,0']);
+  const queue = [[0, 0]];
+  let head = 0;
+  while (head < queue.length) {
+    const [r, c] = queue[head++];
+    if (r === goalR && c === goalC) return true;
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= DG_GRID_ROWS || nc < 0 || nc >= DG_GRID_COLS) continue;
+      const k = dgSlotKey(r, c, nr, nc);
+      if (!allEdges.has(k) || !dgIsPassableForHero(decorations.get(k), shape, colors)) continue;
+      const nk = `${nr},${nc}`;
+      if (visited.has(nk)) continue;
+      visited.add(nk);
+      queue.push([nr, nc]);
+    }
+  }
+  return false;
+}
+
+// Picks a random room from the four in the bottom-right corner of the
+// grid as the goal, so the staircase location varies between dungeons
+// while always staying reasonably far from the start room at (0,0).
+function dgPickGoalRoom() {
+  const candidates = [
+    [DG_GRID_ROWS - 2, DG_GRID_COLS - 2],
+    [DG_GRID_ROWS - 2, DG_GRID_COLS - 1],
+    [DG_GRID_ROWS - 1, DG_GRID_COLS - 2],
+    [DG_GRID_ROWS - 1, DG_GRID_COLS - 1],
+  ];
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function dgPickDecoType() {
+  const roll = Math.random();
+  if (roll < 0.3) return 'gate';
+  if (roll < 0.5) return 'pit';
+  if (roll < 0.7) return 'lava';
+  if (roll < 0.9) return 'boulder';
+  return 'plain';
+}
+
+// Returns a decoration guaranteed not to block this hero - a gate in one
+// of their 2 colors, or the hazard/boulder matching their shape's power.
+// Used so a reverted edge still gets *something* to overcome rather than
+// sitting empty, on exactly the edges where our check just proved the
+// hero currently needs to pass through.
+function dgHeroFriendlyDecoration(shape, colors) {
+  const options = colors.map(id => ({ kind: 'gate', color: DG_COLORS.find(c => c.id === id) }));
+  if (shape === 'circle') options.push({ kind: 'hazard', hazard: 'pit' });
+  else if (shape === 'square') options.push({ kind: 'hazard', hazard: 'lava' });
+  else if (shape === 'triangle') options.push({ kind: 'boulder' });
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+// Tries a random decoration on every edge (obstacles are deliberately
+// weighted more likely than plain), keeping it only if this specific hero
+// can still reach the goal room afterward - same tentative-assign/verify/
+// revert pattern Firetruck Maze uses for its traffic blocks. When an edge
+// gets reverted, that's exactly an edge the hero currently needs - so
+// instead of leaving it plain, it usually gets a hero-friendly obstacle
+// instead, so even the guaranteed route still asks the hero to use their
+// powers rather than walking an empty hallway.
+function dgDecorateEdges(allEdges, shape, colors, goalR, goalC) {
+  const edgeList = [...allEdges];
+  for (let i = edgeList.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [edgeList[i], edgeList[j]] = [edgeList[j], edgeList[i]];
+  }
+  const decorations = new Map();
+  edgeList.forEach(k => {
+    const type = dgPickDecoType();
+    if (type === 'plain') return;
+    const candidate = type === 'gate'
+      ? { kind: 'gate', color: DG_COLORS[Math.floor(Math.random() * DG_COLORS.length)] }
+      : type === 'boulder'
+        ? { kind: 'boulder' }
+        : { kind: 'hazard', hazard: type };
+    decorations.set(k, candidate);
+    if (!dgHeroCanReachGoal(allEdges, decorations, shape, colors, goalR, goalC)) {
+      decorations.delete(k);
+      if (Math.random() < 0.75) {
+        decorations.set(k, dgHeroFriendlyDecoration(shape, colors));
+      }
+    }
+  });
+  return decorations;
+}
+
+function dgGenerateRooms() {
+  const rects = [];
+  for (let r = 0; r < DG_GRID_ROWS; r++) {
+    rects.push([]);
+    for (let c = 0; c < DG_GRID_COLS; c++) {
+      const w = 3 + Math.floor(Math.random() * (DG_ROOM_W - 2));
+      const h = 3 + Math.floor(Math.random() * (DG_ROOM_H - 2));
+      const slotX = c * (DG_ROOM_W + DG_GAP), slotY = r * (DG_ROOM_H + DG_GAP);
+      rects[r].push({
+        x: slotX + Math.floor((DG_ROOM_W - w) / 2),
+        y: slotY + Math.floor((DG_ROOM_H - h) / 2),
+        w, h,
+      });
+    }
+  }
+  return rects;
+}
+
+// Builds the walkable tile grid (0=wall, 1=room floor, 2=corridor,
+// 3=gate, 4=hazard) plus lookups for gate colors and hazard types per
+// tile. Corridors are anchored to each room's real edges rather than the
+// fixed slot bounds, so length reflects the actual gap between rooms.
+// A pit is always exactly one tile; a lava span is 1 tile up to the full
+// corridor length, placed at a random position within it.
+function dgBuildTileGrid(rects, allEdges, decorations) {
+  const grid = Array.from({ length: DG_TOTAL_ROWS }, () => Array(DG_TOTAL_COLS).fill(0));
+  const roomOwner = Array.from({ length: DG_TOTAL_ROWS }, () => Array(DG_TOTAL_COLS).fill(null));
+  for (let r = 0; r < DG_GRID_ROWS; r++) {
+    for (let c = 0; c < DG_GRID_COLS; c++) {
+      const rect = rects[r][c];
+      for (let ty = rect.y; ty < rect.y + rect.h; ty++) {
+        for (let tx = rect.x; tx < rect.x + rect.w; tx++) {
+          grid[ty][tx] = 1;
+          roomOwner[ty][tx] = `${r},${c}`;
+        }
+      }
+    }
+  }
+  const gateTiles = new Map();
+  const hazardTiles = new Map();
+  const edgeTiles = new Map();
+
+  function carve(row, col, start, end, horizontal) {
+    const len = end - start;
+    const tiles = [];
+    for (let i = start; i < end; i++) {
+      if (horizontal) { grid[row][i] = 2; tiles.push([row, i]); }
+      else { grid[i][col] = 2; tiles.push([i, col]); }
+    }
+    edgeTiles.set(currentKey, tiles);
+    const deco = decorations.get(currentKey);
+    if (!deco) return;
+    if (deco.kind === 'gate') {
+      const mid = Math.floor((start + end) / 2);
+      if (horizontal) { grid[row][mid] = 3; gateTiles.set(`${row},${mid}`, deco.color); }
+      else { grid[mid][col] = 3; gateTiles.set(`${mid},${col}`, deco.color); }
+    } else if (deco.kind === 'hazard' && deco.hazard === 'pit') {
+      const pos = start + Math.floor(Math.random() * len);
+      if (horizontal) { grid[row][pos] = 4; hazardTiles.set(`${row},${pos}`, 'pit'); }
+      else { grid[pos][col] = 4; hazardTiles.set(`${pos},${col}`, 'pit'); }
+    } else if (deco.kind === 'hazard' && deco.hazard === 'lava') {
+      const spanLen = 1 + Math.floor(Math.random() * len);
+      const spanStart = start + Math.floor(Math.random() * (len - spanLen + 1));
+      for (let i = spanStart; i < spanStart + spanLen; i++) {
+        if (horizontal) { grid[row][i] = 4; hazardTiles.set(`${row},${i}`, 'lava'); }
+        else { grid[i][col] = 4; hazardTiles.set(`${i},${col}`, 'lava'); }
+      }
+    } else if (deco.kind === 'boulder') {
+      // A single tile is enough - the corridor is only 1 tile wide, so
+      // one boulder already fully blocks the path for non-Triangle heroes.
+      const pos = start + Math.floor(Math.random() * len);
+      if (horizontal) grid[row][pos] = 5; else grid[pos][col] = 5;
+    }
+  }
+
+  let currentKey;
+  allEdges.forEach(k => {
+    currentKey = k;
+    const [a, b] = k.split('-');
+    const [r1, c1] = a.split(',').map(Number);
+    const [r2, c2] = b.split(',').map(Number);
+    const rect1 = rects[r1][c1], rect2 = rects[r2][c2];
+    if (r1 === r2) {
+      const rowCenter = r1 * (DG_ROOM_H + DG_GAP) + Math.floor(DG_ROOM_H / 2);
+      carve(rowCenter, null, rect1.x + rect1.w, rect2.x, true);
+    } else {
+      const colCenter = c1 * (DG_ROOM_W + DG_GAP) + Math.floor(DG_ROOM_W / 2);
+      carve(null, colCenter, rect1.y + rect1.h, rect2.y, false);
+    }
+  });
+  return { grid, gateTiles, hazardTiles, roomOwner, edgeTiles };
+}
+
+function initDungeonCrawl(container) {
+  let selectedShape = null;
+  let selectedColors = [];
+  let selectedLevelId = null;
+
+  const wrap = document.createElement('div');
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  status.textContent = 'Create your hero!';
+  panel.appendChild(status);
+
+  const creationSection = document.createElement('div');
+  creationSection.style.display = 'flex';
+  creationSection.style.flexDirection = 'column';
+  creationSection.style.gap = '20px';
+  creationSection.style.alignItems = 'center';
+
+  const shapeLabel = document.createElement('div');
+  shapeLabel.className = 'fish-subtext';
+  shapeLabel.textContent = 'Step 1: Choose a shape';
+  creationSection.appendChild(shapeLabel);
+
+  const shapeRow = document.createElement('div');
+  shapeRow.className = 'dg-shape-row';
+  const shapeCards = {};
+  DG_SHAPES.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'dg-shape-card';
+    const icon = document.createElement('div');
+    icon.className = 'dg-shape-icon';
+    icon.innerHTML = shapeMarkup(s.id, '#fdfbf7', 44);
+    const name = document.createElement('div');
+    name.className = 'dg-shape-name';
+    name.textContent = s.name;
+    const desc = document.createElement('div');
+    desc.className = 'dg-shape-desc';
+    desc.textContent = s.desc;
+    card.appendChild(icon);
+    card.appendChild(name);
+    card.appendChild(desc);
+    card.addEventListener('click', () => { selectedShape = s.id; render(); });
+    shapeRow.appendChild(card);
+    shapeCards[s.id] = card;
+  });
+  creationSection.appendChild(shapeRow);
+
+  const colorLabel = document.createElement('div');
+  colorLabel.className = 'fish-subtext';
+  colorLabel.textContent = 'Step 2: Choose 2 color powers';
+  creationSection.appendChild(colorLabel);
+
+  const colorRow = document.createElement('div');
+  colorRow.className = 'dg-color-row';
+  const colorBtns = {};
+  DG_COLORS.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'dg-color-btn';
+    btn.style.background = c.hex;
+    btn.addEventListener('click', () => toggleColor(c.id));
+    colorRow.appendChild(btn);
+    colorBtns[c.id] = btn;
+  });
+  creationSection.appendChild(colorRow);
+
+  const levelLabel = document.createElement('div');
+  levelLabel.className = 'fish-subtext';
+  levelLabel.textContent = 'Step 3: Choose how long your dungeon run is';
+  creationSection.appendChild(levelLabel);
+
+  const levelRow = document.createElement('div');
+  levelRow.className = 'chip-toggle';
+  const levelBtns = {};
+  DG_LEVEL_OPTIONS.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'chip-btn';
+    btn.textContent = opt.label;
+    btn.addEventListener('click', () => { selectedLevelId = opt.id; render(); });
+    levelRow.appendChild(btn);
+    levelBtns[opt.id] = btn;
+  });
+  creationSection.appendChild(levelRow);
+
+  const preview = document.createElement('div');
+  preview.className = 'dg-preview';
+  creationSection.appendChild(preview);
+
+  const beginBtn = document.createElement('button');
+  beginBtn.className = 'primary-btn';
+  beginBtn.textContent = 'Begin Adventure';
+  beginBtn.addEventListener('click', beginAdventure);
+  creationSection.appendChild(beginBtn);
+
+  panel.appendChild(creationSection);
+
+  const summarySection = document.createElement('div');
+  summarySection.style.display = 'none';
+  summarySection.style.flexDirection = 'column';
+  summarySection.style.alignItems = 'center';
+  summarySection.style.gap = '14px';
+  panel.appendChild(summarySection);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function shapeMarkup(shapeId, fillHex, size) {
+    const shape = DG_SHAPE_MARKUP[shapeId].replace('/>', ` fill="${fillHex}"/>`);
+    return `<svg viewBox="0 0 100 100" width="${size}" height="${size}">${shape}</svg>`;
+  }
+
+  let dgRects, dgGrid, dgGateTiles, dgHazards, dgRoomOwner, dgEdgeTiles, dgAllEdges;
+  let dgPlayer, dgStart, dgStairs, dgOver, dgStatus, dgKeyHandlerRef;
+  let dgFogOn = true, dgExploredRooms, dgVisible;
+  let dgCurrentLevel = 1, dgTotalLevels = 1;
+
+  function dgNewDungeon() {
+    dgRects = dgGenerateRooms();
+    dgAllEdges = dgGenerateTopology();
+    const [goalR, goalC] = dgPickGoalRoom();
+    const decorations = dgDecorateEdges(dgAllEdges, selectedShape, selectedColors, goalR, goalC);
+    const built = dgBuildTileGrid(dgRects, dgAllEdges, decorations);
+    dgGrid = built.grid;
+    dgGateTiles = built.gateTiles;
+    dgHazards = built.hazardTiles;
+    dgRoomOwner = built.roomOwner;
+    dgEdgeTiles = built.edgeTiles;
+    const startRect = dgRects[0][0];
+    dgPlayer = { r: startRect.y + Math.floor(startRect.h / 2), c: startRect.x + Math.floor(startRect.w / 2) };
+    dgStart = { ...dgPlayer };
+    const goalRect = dgRects[goalR][goalC];
+    dgStairs = { r: goalRect.y + Math.floor(goalRect.h / 2), c: goalRect.x + Math.floor(goalRect.w / 2) };
+    dgOver = false;
+    dgExploredRooms = new Set();
+    dgVisible = new Set();
+    dgRevealRoom(0, 0);
+    dgStatus.textContent = dgCurrentLevel >= dgTotalLevels
+      ? `Level ${dgCurrentLevel} of ${dgTotalLevels} — the treasure is hidden somewhere ahead!`
+      : `Level ${dgCurrentLevel} of ${dgTotalLevels} — find the staircase!`;
+  }
+
+  // Reveals a room's own tiles plus every corridor connected to it (so you
+  // can see a doorway/gate/hazard right in front of you), but nothing
+  // beyond - the room on the far side of a corridor stays hidden until
+  // you actually walk into it.
+  function dgRevealRoom(r, c) {
+    const key = `${r},${c}`;
+    if (dgExploredRooms.has(key)) return;
+    dgExploredRooms.add(key);
+    const rect = dgRects[r][c];
+    for (let ty = rect.y; ty < rect.y + rect.h; ty++) {
+      for (let tx = rect.x; tx < rect.x + rect.w; tx++) dgVisible.add(`${ty},${tx}`);
+    }
+    [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dc, dr]) => {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= DG_GRID_ROWS || nc < 0 || nc >= DG_GRID_COLS) return;
+      const ek = dgSlotKey(r, c, nr, nc);
+      const tiles = dgEdgeTiles.get(ek);
+      if (!tiles) return;
+      tiles.forEach(([ty, tx]) => dgVisible.add(`${ty},${tx}`));
+    });
+  }
+
+  function dgDraw(canvas) {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0a0912';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#201c47';
+    for (let r = 0; r < DG_GRID_ROWS; r++) {
+      for (let c = 0; c < DG_GRID_COLS; c++) {
+        if (dgFogOn && !dgExploredRooms.has(`${r},${c}`)) continue;
+        const rect = dgRects[r][c];
+        ctx.fillRect(rect.x * DG_TILE, rect.y * DG_TILE, rect.w * DG_TILE, rect.h * DG_TILE);
+      }
+    }
+
+    for (let ty = 0; ty < DG_TOTAL_ROWS; ty++) {
+      for (let tx = 0; tx < DG_TOTAL_COLS; tx++) {
+        if (dgFogOn && !dgVisible.has(`${ty},${tx}`)) continue;
+        if (dgGrid[ty][tx] === 2) {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+        } else if (dgGrid[ty][tx] === 3) {
+          ctx.fillStyle = dgGateTiles.get(`${ty},${tx}`).hex;
+          ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+        } else if (dgGrid[ty][tx] === 4) {
+          const type = dgHazards.get(`${ty},${tx}`);
+          if (type === 'lava') {
+            ctx.fillStyle = '#d84315';
+            ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+          } else {
+            ctx.fillStyle = '#171522';
+            ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (dgGrid[ty][tx] === 5) {
+          ctx.fillStyle = '#201c47';
+          ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+          ctx.fillStyle = '#8a7f6b';
+          ctx.beginPath();
+          ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.font = `${Math.floor(DG_TILE * 1.1)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    dgHazards.forEach((type, key) => {
+      if (type !== 'lava') return;
+      if (dgFogOn && !dgVisible.has(key)) return;
+      const [ty, tx] = key.split(',').map(Number);
+      ctx.fillText('🔥', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
+    });
+
+    const stairsKey = `${dgStairs.r},${dgStairs.c}`;
+    if (!dgFogOn || dgVisible.has(stairsKey)) {
+      ctx.font = `${Math.floor(DG_TILE * 1.4)}px sans-serif`;
+      ctx.fillText(dgCurrentLevel >= dgTotalLevels ? '💰' : '🚪', (dgStairs.c + 0.5) * DG_TILE, (dgStairs.r + 0.5) * DG_TILE);
+    }
+
+    const mix = getMix();
+    dgDrawHeroShape(
+      ctx,
+      (dgPlayer.c + 0.5) * DG_TILE,
+      (dgPlayer.r + 0.5) * DG_TILE,
+      DG_TILE * 0.85,
+      selectedShape,
+      mix ? mix.hex : '#8a8a9e'
+    );
+  }
+
+  function dgDrawHeroShape(ctx, cx, cy, size, shapeId, color) {
+    ctx.fillStyle = color;
+    if (shapeId === 'square') {
+      const x = cx - size / 2, y = cy - size / 2, r = size * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + size, y, x + size, y + size, r);
+      ctx.arcTo(x + size, y + size, x, y + size, r);
+      ctx.arcTo(x, y + size, x, y, r);
+      ctx.arcTo(x, y, x + size, y, r);
+      ctx.closePath();
+      ctx.fill();
+    } else if (shapeId === 'triangle') {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - size / 2);
+      ctx.lineTo(cx + size / 2, cy + size / 2);
+      ctx.lineTo(cx - size / 2, cy + size / 2);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function dgTryMove(canvas, dx, dy) {
+    if (dgOver) return;
+    const nr = dgPlayer.r + dy, nc = dgPlayer.c + dx;
+    if (nr < 0 || nr >= DG_TOTAL_ROWS || nc < 0 || nc >= DG_TOTAL_COLS) return;
+    const tile = dgGrid[nr][nc];
+    const tileKey = `${nr},${nc}`;
+    if (tile === 0) return;
+
+    if (tile === 3) {
+      const gate = dgGateTiles.get(tileKey);
+      if (!selectedColors.includes(gate.id)) {
+        dgStatus.textContent = `That's a ${gate.name} gate — your hero doesn't have that color power!`;
+        return;
+      }
+    }
+
+    if (tile === 5 && selectedShape !== 'triangle') {
+      dgStatus.textContent = 'A boulder blocks the way — only a Triangle hero can smash through it!';
+      return;
+    }
+
+    if (tile === 4) {
+      const hazard = dgHazards.get(tileKey);
+      const immune = (hazard === 'pit' && selectedShape === 'circle') || (hazard === 'lava' && selectedShape === 'square');
+      if (!immune) {
+        dgPlayer = { ...dgStart };
+        dgStatus.textContent = hazard === 'lava'
+          ? "You stepped into lava! Back to the start you go."
+          : 'You fell into a pit! Back to the start you go.';
+        dgDraw(canvas);
+        return;
+      }
+    }
+
+    dgPlayer = { r: nr, c: nc };
+    const owner = dgRoomOwner[nr][nc];
+    if (owner) {
+      const [or, oc] = owner.split(',').map(Number);
+      dgRevealRoom(or, oc);
+    }
+
+    if (nr === dgStairs.r && nc === dgStairs.c) {
+      if (dgCurrentLevel >= dgTotalLevels) {
+        dgOver = true;
+        dgDraw(canvas);
+        dgStatus.textContent = `You found the treasure! 💰🎉 Your adventure is complete — all ${dgTotalLevels} level${dgTotalLevels > 1 ? 's' : ''} conquered!`;
+      } else {
+        dgCurrentLevel++;
+        dgNewDungeon();
+        dgDraw(canvas);
+      }
+      return;
+    }
+
+    dgDraw(canvas);
+    dgStatus.textContent = 'Explore the dungeon and find the staircase!';
+  }
+
+  function toggleColor(id) {
+    if (selectedColors.includes(id)) {
+      selectedColors = selectedColors.filter(c => c !== id);
+    } else if (selectedColors.length < 2) {
+      selectedColors = [...selectedColors, id];
+    }
+    render();
+  }
+
+  function getMix() {
+    if (selectedColors.length !== 2) return null;
+    const key = [...selectedColors].sort().join('_');
+    return DG_MIX[key];
+  }
+
+  function render() {
+    Object.entries(shapeCards).forEach(([id, card]) => card.classList.toggle('active', id === selectedShape));
+    Object.entries(colorBtns).forEach(([id, btn]) => btn.classList.toggle('active', selectedColors.includes(id)));
+    Object.entries(levelBtns).forEach(([id, btn]) => btn.classList.toggle('active', id === selectedLevelId));
+
+    preview.innerHTML = '';
+    const mix = getMix();
+    const shapeMeta = DG_SHAPES.find(s => s.id === selectedShape);
+
+    if (!selectedShape && selectedColors.length === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'dg-preview-detail';
+      hint.textContent = 'Your hero preview will appear here.';
+      preview.appendChild(hint);
+    } else {
+      const iconWrap = document.createElement('div');
+      iconWrap.innerHTML = shapeMarkup(selectedShape || 'circle', mix ? mix.hex : '#8a8a9e', 70);
+      preview.appendChild(iconWrap);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'dg-preview-name';
+      nameEl.textContent = `${mix ? mix.name : 'Undecided color'} ${shapeMeta ? shapeMeta.name : 'Hero'}`;
+      preview.appendChild(nameEl);
+
+      if (shapeMeta) {
+        const abilityEl = document.createElement('div');
+        abilityEl.className = 'dg-preview-detail';
+        abilityEl.textContent = shapeMeta.desc;
+        preview.appendChild(abilityEl);
+      }
+
+      if (selectedColors.length > 0) {
+        const gateNames = selectedColors.map(id => DG_COLORS.find(c => c.id === id).name);
+        const gatesEl = document.createElement('div');
+        gatesEl.className = 'dg-preview-detail';
+        gatesEl.textContent = selectedColors.length === 2
+          ? `Can pass through ${gateNames.join(' and ')} gates.`
+          : `Can pass through ${gateNames.join(' and ')} gates so far — choose one more color.`;
+        preview.appendChild(gatesEl);
+      }
+    }
+
+    beginBtn.disabled = !(selectedShape && selectedColors.length === 2 && selectedLevelId);
+    status.textContent = beginBtn.disabled ? 'Create your hero!' : 'Your hero is ready!';
+  }
+
+  function beginAdventure() {
+    if (beginBtn.disabled) return;
+    const mix = getMix();
+    const shapeMeta = DG_SHAPES.find(s => s.id === selectedShape);
+    const gateNames = selectedColors.map(id => DG_COLORS.find(c => c.id === id).name);
+    const levelMeta = DG_LEVEL_OPTIONS.find(o => o.id === selectedLevelId);
+
+    creationSection.style.display = 'none';
+    summarySection.style.display = 'flex';
+    summarySection.innerHTML = '';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.innerHTML = shapeMarkup(selectedShape, mix.hex, 90);
+    summarySection.appendChild(iconWrap);
+
+    const title = document.createElement('div');
+    title.className = 'dg-preview-name';
+    title.textContent = `${mix.name} ${shapeMeta.name} hero, ready!`;
+    summarySection.appendChild(title);
+
+    const detail = document.createElement('div');
+    detail.className = 'dg-preview-detail';
+    detail.textContent = `${shapeMeta.desc} Passes through ${gateNames.join(' and ')} gates. Dungeon length: ${levelMeta.count} levels.`;
+    summarySection.appendChild(detail);
+
+    dgCurrentLevel = 1;
+    dgTotalLevels = levelMeta.count;
+
+    dgStatus = document.createElement('div');
+    dgStatus.className = 'status-line';
+    summarySection.appendChild(dgStatus);
+
+    const dgCanvas = document.createElement('canvas');
+    dgCanvas.className = 'maze-canvas';
+    dgCanvas.width = DG_TOTAL_COLS * DG_TILE;
+    dgCanvas.height = DG_TOTAL_ROWS * DG_TILE;
+    summarySection.appendChild(dgCanvas);
+
+    const dgDpad = document.createElement('div');
+    dgDpad.className = 'dpad';
+    [['dpad-up', '↑', 0, -1], ['dpad-left', '←', -1, 0], ['dpad-right', '→', 1, 0], ['dpad-down', '↓', 0, 1]].forEach(([cls, label, dx, dy]) => {
+      const b = document.createElement('button');
+      b.className = 'dpad-btn ' + cls;
+      b.textContent = label;
+      b.addEventListener('click', () => dgTryMove(dgCanvas, dx, dy));
+      dgDpad.appendChild(b);
+    });
+    summarySection.appendChild(dgDpad);
+
+    if (dgKeyHandlerRef) window.removeEventListener('keydown', dgKeyHandlerRef);
+    dgKeyHandlerRef = function (e) {
+      const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+      if (map[e.key]) {
+        e.preventDefault();
+        dgTryMove(dgCanvas, map[e.key][0], map[e.key][1]);
+      }
+    };
+    window.addEventListener('keydown', dgKeyHandlerRef);
+
+    const fogBtn = document.createElement('button');
+    fogBtn.className = 'chip-btn' + (dgFogOn ? ' active' : '');
+    fogBtn.textContent = `Fog of War: ${dgFogOn ? 'On' : 'Off'}`;
+    fogBtn.addEventListener('click', () => {
+      dgFogOn = !dgFogOn;
+      fogBtn.textContent = `Fog of War: ${dgFogOn ? 'On' : 'Off'}`;
+      fogBtn.classList.toggle('active', dgFogOn);
+      dgDraw(dgCanvas);
+    });
+    summarySection.appendChild(fogBtn);
+
+    const regenBtn = document.createElement('button');
+    regenBtn.className = 'chip-btn';
+    regenBtn.textContent = 'New Dungeon Layout';
+    regenBtn.addEventListener('click', () => { dgNewDungeon(); dgDraw(dgCanvas); });
+    summarySection.appendChild(regenBtn);
+
+    dgNewDungeon();
+    dgDraw(dgCanvas);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'primary-btn';
+    resetBtn.textContent = 'Create New Hero';
+    resetBtn.addEventListener('click', () => {
+      selectedShape = null;
+      selectedColors = [];
+      selectedLevelId = null;
+      summarySection.style.display = 'none';
+      creationSection.style.display = 'flex';
+      render();
+    });
+    summarySection.appendChild(resetBtn);
+  }
+
+  render();
+
+  return function cleanup() {
+    if (dgKeyHandlerRef) window.removeEventListener('keydown', dgKeyHandlerRef);
+  };
+}
+
+/* =========================================================
+   ROBO ROUTE (Chunk 1: Solo Mode, directional commands)
+   Program a bot with up to 5 directional moves, then run the
+   whole sequence - each command executes one tick at a time.
+   A move into an obstacle or off the grid is simply nullified
+   (the bot stays put for that tick) rather than ending the
+   run, which is the same "nullify, don't crash" rule planned
+   for Race Mode later, so the execution engine here is already
+   built the way it'll need to work once a second bot exists.
+   Grid generation uses a BFS solvability check (same pattern
+   as the traffic blocks in Firetruck Maze) to guarantee a path
+   always exists between the random start and random flag.
+   ========================================================= */
+const RR_DIFFICULTY = {
+  easy: { size: 6, cell: 50, density: 0.18 },
+  medium: { size: 8, cell: 40, density: 0.20 },
+  hard: { size: 10, cell: 34, density: 0.22 },
+};
+const RR_MAX_COMMANDS = 5;
+const RR_TICK_MS = 450;
+const RR_FACING_VECTORS = { up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 } };
+const RR_TURN_CW = { up: 'right', right: 'down', down: 'left', left: 'up' };
+const RR_TURN_CCW = { up: 'left', left: 'down', down: 'right', right: 'up' };
+const RR_FACING_ANGLE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+const RR_FACING_ARROW = { up: '↑', down: '↓', left: '←', right: '→' };
+// Fraction of the generated obstacle cells that get converted to
+// breakable rocks (see resetGame). Splitting rocks out of an
+// already-solvable obstacle set - rather than adding new blockers -
+// means the baseline guaranteed path is automatically preserved with
+// no extra solvability checking needed.
+const RR_ROCK_FRACTION = 0.35;
+// Fraction of the *remaining* obstacle cells (after rocks are carved out)
+// that get converted to jump-able pits. Carved the same way as rocks - out
+// of cells the guaranteed baseline path never needed - so pits show up as
+// optional shortcuts off the main route rather than blockers on it.
+const RR_PIT_FRACTION = 0.3;
+
+function rrBfsSolvable(size, obstacles, start, target) {
+  const visited = new Set([`${start.r},${start.c}`]);
+  const queue = [start];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    if (cur.r === target.r && cur.c === target.c) return true;
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (obstacles.has(`${nr},${nc}`)) continue;
+      const k = `${nr},${nc}`;
+      if (visited.has(k)) continue;
+      visited.add(k);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  return false;
+}
+
+function rrGenerateGrid(size, density) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    let start, target;
+    do {
+      start = { r: Math.floor(Math.random() * size), c: Math.floor(Math.random() * size) };
+      target = { r: Math.floor(Math.random() * size), c: Math.floor(Math.random() * size) };
+    } while (Math.abs(start.r - target.r) + Math.abs(start.c - target.c) < size);
+    const obstacles = new Set();
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if ((r === start.r && c === start.c) || (r === target.r && c === target.c)) continue;
+        if (Math.random() < density) obstacles.add(`${r},${c}`);
+      }
+    }
+    if (rrBfsSolvable(size, obstacles, start, target)) {
+      return { start, target, obstacles };
+    }
+  }
+  return { start: { r: 0, c: 0 }, target: { r: size - 1, c: size - 1 }, obstacles: new Set() };
+}
+
+// BFS outward from a single cell, returning path-distance (not straight-
+// line distance) to every reachable cell - used both to find fair,
+// equidistant race starts and to route the computer bot around obstacles.
+function rrBfsDistances(size, obstacles, from) {
+  const dist = new Map([[`${from.r},${from.c}`, 0]]);
+  const queue = [from];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    const d = dist.get(`${cur.r},${cur.c}`);
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (obstacles.has(`${nr},${nc}`)) continue;
+      const k = `${nr},${nc}`;
+      if (dist.has(k)) continue;
+      dist.set(k, d + 1);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  return dist;
+}
+
+// Generates a race grid: random obstacles + target, then picks two start
+// cells that are exactly the same BFS path-distance from the target (true
+// fairness even around obstacles, not just straight-line distance) -
+// specifically the largest distance that has at least two reachable
+// cells, so the race is as long as the layout allows.
+function rrGenerateRaceGrid(size, density) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const target = { r: Math.floor(Math.random() * size), c: Math.floor(Math.random() * size) };
+    const obstacles = new Set();
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (r === target.r && c === target.c) continue;
+        if (Math.random() < density) obstacles.add(`${r},${c}`);
+      }
+    }
+    const dist = rrBfsDistances(size, obstacles, target);
+    const byDist = new Map();
+    dist.forEach((d, key) => {
+      if (d === 0) return;
+      if (!byDist.has(d)) byDist.set(d, []);
+      const [r, c] = key.split(',').map(Number);
+      byDist.get(d).push({ r, c });
+    });
+    const distances = [...byDist.keys()].sort((a, b) => b - a);
+    for (const d of distances) {
+      const cells = byDist.get(d);
+      if (cells.length < 2) continue;
+      const shuffled = [...cells].sort(() => Math.random() - 0.5);
+      return { target, obstacles, start1: shuffled[0], start2: shuffled[1] };
+    }
+  }
+  return { target: { r: size - 1, c: size - 1 }, obstacles: new Set(), start1: { r: 0, c: 0 }, start2: { r: 0, c: size - 1 } };
+}
+
+// Returns the shortest-path move sequence (as {dx,dy} deltas) from one
+// cell to another, avoiding obstacles - this is how the computer bot
+// "programs" its own route each round.
+function rrBfsPath(size, obstacles, from, to) {
+  if (from.r === to.r && from.c === to.c) return [];
+  const key = (r, c) => `${r},${c}`;
+  const cameFrom = new Map([[key(from.r, from.c), null]]);
+  const queue = [from];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    if (cur.r === to.r && cur.c === to.c) break;
+    for (const [dc, dr] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (obstacles.has(`${nr},${nc}`)) continue;
+      const k = key(nr, nc);
+      if (cameFrom.has(k)) continue;
+      cameFrom.set(k, cur);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  if (!cameFrom.has(key(to.r, to.c))) return [];
+  const path = [];
+  let cur = to;
+  while (cur) {
+    path.unshift(cur);
+    cur = cameFrom.get(key(cur.r, cur.c));
+  }
+  const steps = [];
+  for (let i = 1; i < path.length; i++) {
+    steps.push({ dx: path[i].c - path[i - 1].c, dy: path[i].r - path[i - 1].r });
+  }
+  return steps;
+}
+
+// Converts a raw list of {dx,dy} grid steps into the forward/turn command
+// sequence a bot would need to actually execute them, given it starts
+// facing `startFacing` - used so the computer bot in Race Mode is bound
+// by the same Advanced-mode turning rules as the player, rather than
+// silently moving in any direction. Stops as soon as maxCommands is hit,
+// even mid-turn, since a real program is capped the same way.
+function rrPathToFacingCommands(steps, startFacing, maxCommands) {
+  const commands = [];
+  let facing = startFacing;
+  outer:
+  for (const step of steps) {
+    const neededFacing = Object.keys(RR_FACING_VECTORS).find(
+      f => RR_FACING_VECTORS[f].dx === step.dx && RR_FACING_VECTORS[f].dy === step.dy
+    );
+    while (facing !== neededFacing) {
+      if (commands.length >= maxCommands) break outer;
+      if (RR_TURN_CW[facing] === neededFacing) {
+        commands.push({ type: 'turnCW' });
+        facing = RR_TURN_CW[facing];
+      } else if (RR_TURN_CCW[facing] === neededFacing) {
+        commands.push({ type: 'turnCCW' });
+        facing = RR_TURN_CCW[facing];
+      } else {
+        commands.push({ type: 'turnCW' });
+        facing = RR_TURN_CW[facing];
+      }
+    }
+    if (commands.length >= maxCommands) break;
+    commands.push({ type: 'forward' });
+  }
+  return commands;
+}
+
+function initRoboRoute(container) {
+  let difficulty = 'medium';
+  let commandStyle = 'directional';
+  let gameMode = 'solo';
+  let size, cell, obstacles, rocks, pits, start, target, botPos, botFacing, computerPos, computerFacing, queue, round, gameOver, running, queueSlotEls = [];
+  let actionMode = 'move';
+  // Jump is limited to a single use per generated map (not per round), so
+  // it persists across rounds on the same grid and only resets when a new
+  // grid is generated (New Grid / difficulty / mode change).
+  let jumpUsed = false;
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const diffBtns = {};
+  ['easy', 'medium', 'hard'].forEach(d => {
+    const btn = makeChip(d[0].toUpperCase() + d.slice(1), () => setDifficulty(d));
+    diffBtns[d] = btn;
+    diffRow.appendChild(btn);
+  });
+  wrap.appendChild(diffRow);
+
+  const gameModeRow = document.createElement('div');
+  gameModeRow.className = 'chip-toggle';
+  const gameModeBtns = {};
+  [['solo', 'Solo'], ['race', 'Race']].forEach(([id, label]) => {
+    const btn = makeChip(label, () => setGameMode(id));
+    gameModeBtns[id] = btn;
+    gameModeRow.appendChild(btn);
+  });
+  wrap.appendChild(gameModeRow);
+
+  const modeRow = document.createElement('div');
+  modeRow.className = 'chip-toggle';
+  const modeBtns = {};
+  [['directional', 'Directional'], ['advanced', 'Forward + Turns']].forEach(([id, label]) => {
+    const btn = makeChip(label, () => setCommandStyle(id));
+    modeBtns[id] = btn;
+    modeRow.appendChild(btn);
+  });
+  wrap.appendChild(modeRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'maze-canvas';
+  const ctx = canvas.getContext('2d');
+  panel.appendChild(canvas);
+
+  const queueEl = document.createElement('div');
+  queueEl.className = 'rr-queue';
+  panel.appendChild(queueEl);
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+  panel.appendChild(dpad);
+
+  // Directional mode only: picks whether the arrow buttons queue a Move
+  // or a Break command in that direction. Advanced mode doesn't need
+  // this since it has a dedicated Break button that always acts on
+  // whatever's directly ahead of the bot's current facing.
+  const actionRow = document.createElement('div');
+  actionRow.className = 'chip-toggle';
+  const actionModeBtns = {};
+  [['move', 'Move'], ['break', '💥 Break'], ['jump', '🦘 Jump']].forEach(([id, label]) => {
+    const btn = makeChip(label, () => setActionMode(id));
+    actionModeBtns[id] = btn;
+    actionRow.appendChild(btn);
+  });
+  panel.appendChild(actionRow);
+
+  const advRow = document.createElement('div');
+  advRow.className = 'chip-toggle';
+  advRow.style.display = 'none';
+  const ccwBtn = makeChip('↺ Turn Left', () => addCommand({ type: 'turnCCW' }));
+  const fwdBtn = makeChip('⬆ Forward', () => addCommand({ type: 'forward' }));
+  const cwBtn = makeChip('↻ Turn Right', () => addCommand({ type: 'turnCW' }));
+  const breakBtn = makeChip('💥 Break', () => addCommand({ type: 'breakForward' }));
+  const jumpBtn = makeChip('🦘 Jump', () => addCommand({ type: 'jumpForward' }));
+  advRow.appendChild(ccwBtn);
+  advRow.appendChild(fwdBtn);
+  advRow.appendChild(cwBtn);
+  advRow.appendChild(breakBtn);
+  advRow.appendChild(jumpBtn);
+  panel.appendChild(advRow);
+
+  const editRow = document.createElement('div');
+  editRow.className = 'chip-toggle';
+  const undoBtn = makeChip('Undo Last', undoCommand);
+  const clearBtn = makeChip('Clear', clearQueue);
+  editRow.appendChild(undoBtn);
+  editRow.appendChild(clearBtn);
+  panel.appendChild(editRow);
+
+  const runBtn = document.createElement('button');
+  runBtn.className = 'primary-btn';
+  runBtn.textContent = 'Run Program';
+  runBtn.addEventListener('click', handleRun);
+  panel.appendChild(runBtn);
+
+  const newGridBtn = document.createElement('button');
+  newGridBtn.className = 'chip-btn';
+  newGridBtn.textContent = 'New Grid';
+  newGridBtn.addEventListener('click', resetGame);
+  panel.appendChild(newGridBtn);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      const type = actionMode === 'break' ? 'break' : actionMode === 'jump' ? 'jump' : 'move';
+      addCommand({ type, dx, dy });
+    });
+    return b;
+  }
+
+  function setActionMode(m) {
+    actionMode = m;
+    Object.entries(actionModeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === m));
+  }
+
+  function setCommandStyle(m) {
+    commandStyle = m;
+    Object.entries(modeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === m));
+    dpad.style.display = m === 'directional' ? 'grid' : 'none';
+    actionRow.style.display = m === 'directional' ? 'flex' : 'none';
+    advRow.style.display = m === 'advanced' ? 'flex' : 'none';
+    resetGame();
+  }
+
+  function setGameMode(m) {
+    gameMode = m;
+    Object.entries(gameModeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === m));
+    resetGame();
+  }
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === d));
+    resetGame();
+  }
+
+  function resetGame() {
+    const cfg = RR_DIFFICULTY[difficulty];
+    size = cfg.size;
+    cell = cfg.cell;
+    if (gameMode === 'race') {
+      const gen = rrGenerateRaceGrid(size, cfg.density);
+      obstacles = gen.obstacles;
+      target = gen.target;
+      start = gen.start1;
+      computerPos = { ...gen.start2 };
+    } else {
+      const gen = rrGenerateGrid(size, cfg.density);
+      obstacles = gen.obstacles;
+      start = gen.start;
+      target = gen.target;
+      computerPos = null;
+    }
+    // Carve rocks out of the already-solvable obstacle set rather than
+    // adding new blockers, so the guaranteed baseline path (which never
+    // needed any of the original obstacle cells) still holds automatically.
+    rocks = new Set();
+    obstacles.forEach(key => {
+      if (Math.random() < RR_ROCK_FRACTION) rocks.add(key);
+    });
+    rocks.forEach(key => obstacles.delete(key));
+    // Same carving trick as rocks: pull pits out of whatever obstacle
+    // cells are left, so the guaranteed baseline path still never needs
+    // them - pits end up as skippable shortcuts, not required detours.
+    pits = new Set();
+    obstacles.forEach(key => {
+      if (Math.random() < RR_PIT_FRACTION) pits.add(key);
+    });
+    pits.forEach(key => obstacles.delete(key));
+    botPos = { ...start };
+    botFacing = 'right';
+    computerFacing = 'right';
+    setActionMode('move');
+    queue = [];
+    round = 1;
+    gameOver = false;
+    running = false;
+    jumpUsed = false;
+    canvas.width = size * cell;
+    canvas.height = size * cell;
+    updateStatus();
+    updateRunBtn();
+    renderQueue();
+    draw();
+  }
+  setGameMode('solo');
+  setCommandStyle('directional');
+  setDifficulty('medium');
+
+  function updateStatus() {
+    if (gameOver) return;
+    const label = gameMode === 'race' ? 'race' : 'solo run';
+    status.textContent = running ? 'Running program...' : `Round ${round} (${label}) — program up to ${RR_MAX_COMMANDS} moves, then run!`;
+  }
+
+  function handleRun() {
+    if (gameMode === 'race') runRace(); else runProgram();
+  }
+
+  function updateRunBtn() {
+    runBtn.disabled = gameOver || running || queue.length === 0;
+  }
+
+  function isJumpCmd(cmd) {
+    return cmd.type === 'jump' || cmd.type === 'jumpForward';
+  }
+
+  // Jump can only be queued once per map: not already spent, and not
+  // already sitting in the queue (so it can't be stacked for extra reach).
+  function canQueueJump() {
+    return !jumpUsed && !queue.some(isJumpCmd);
+  }
+
+  function updateJumpButtons() {
+    const available = canQueueJump();
+    [actionModeBtns.jump, jumpBtn].forEach(btn => {
+      if (!btn) return;
+      btn.disabled = !available;
+      btn.textContent = jumpUsed ? '🦘 Jump (used)' : '🦘 Jump';
+    });
+    if (!available && actionMode === 'jump') setActionMode('move');
+  }
+
+  function addCommand(cmd) {
+    if (gameOver || running || queue.length >= RR_MAX_COMMANDS) return;
+    if (isJumpCmd(cmd) && !canQueueJump()) return;
+    queue.push(cmd);
+    renderQueue();
+    updateRunBtn();
+  }
+
+  function undoCommand() {
+    if (gameOver || running) return;
+    queue.pop();
+    renderQueue();
+    updateRunBtn();
+  }
+
+  function clearQueue() {
+    if (gameOver || running) return;
+    queue = [];
+    renderQueue();
+    updateRunBtn();
+  }
+
+  function commandIcon(cmd) {
+    if (cmd.type === 'move') return cmd.dy === -1 ? '↑' : cmd.dy === 1 ? '↓' : cmd.dx === -1 ? '←' : '→';
+    if (cmd.type === 'break' || cmd.type === 'breakForward') return '💥';
+    if (cmd.type === 'jump' || cmd.type === 'jumpForward') return '🦘';
+    if (cmd.type === 'forward') return '⬆';
+    if (cmd.type === 'turnCW') return '↻';
+    return '↺';
+  }
+
+  // Small corner badge showing which direction a Break/Jump will fire in.
+  // Directional-mode commands already carry an explicit dx/dy. Advanced-
+  // mode commands act on whatever the bot is facing at that point in the
+  // program, which depends on any turns queued earlier - so the caller
+  // passes in the facing simulated up to (not including) this command.
+  function commandDirArrow(cmd, facingAtThisPoint) {
+    if (cmd.type === 'break' || cmd.type === 'jump') {
+      return cmd.dy === -1 ? '↑' : cmd.dy === 1 ? '↓' : cmd.dx === -1 ? '←' : '→';
+    }
+    if (cmd.type === 'breakForward' || cmd.type === 'jumpForward') {
+      return RR_FACING_ARROW[facingAtThisPoint];
+    }
+    return null;
+  }
+
+  // Advances a simulated facing through one queued command, for the
+  // purposes of computing direction badges above - only turns change it.
+  function advanceSimFacing(facing, cmd) {
+    if (cmd.type === 'turnCW') return RR_TURN_CW[facing];
+    if (cmd.type === 'turnCCW') return RR_TURN_CCW[facing];
+    return facing;
+  }
+
+  // Resolves a jump attempt 2 tiles in the given direction. A solid wall
+  // (obstacle/rock) 1 tile away blocks the jump outright - you can't leap
+  // through it. A clear tile or a pit 1 tile away can be passed over. If
+  // the landing tile 2 away is blocked (wall, off-grid, or another pit -
+  // you can't land in a gap), the bot stops short on the pass-through
+  // tile instead, as long as that tile is itself landable.
+  function resolveJump(vec, from) {
+    const tr1 = from.r + vec.dy, tc1 = from.c + vec.dx;
+    const tr2 = from.r + vec.dy * 2, tc2 = from.c + vec.dx * 2;
+    const key1 = `${tr1},${tc1}`, key2 = `${tr2},${tc2}`;
+    const passOOB = tr1 < 0 || tr1 >= size || tc1 < 0 || tc1 >= size;
+    if (passOOB || obstacles.has(key1) || rocks.has(key1)) {
+      return { outcome: 'blocked', pos: from };
+    }
+    const landOOB = tr2 < 0 || tr2 >= size || tc2 < 0 || tc2 >= size;
+    const landBlocked = landOOB || obstacles.has(key2) || rocks.has(key2) || pits.has(key2);
+    if (!landBlocked) {
+      return { outcome: 'success', pos: { r: tr2, c: tc2 } };
+    }
+    if (!pits.has(key1)) {
+      return { outcome: 'success', pos: { r: tr1, c: tc1 } };
+    }
+    return { outcome: 'blocked', pos: from };
+  }
+
+  function renderQueue() {
+    queueEl.innerHTML = '';
+    queueSlotEls = [];
+    let simFacing = botFacing;
+    for (let i = 0; i < RR_MAX_COMMANDS; i++) {
+      const slot = document.createElement('div');
+      const cmd = queue[i];
+      slot.className = 'rr-slot' + (cmd ? ' filled' : '');
+      if (cmd) {
+        const iconSpan = document.createElement('span');
+        iconSpan.textContent = commandIcon(cmd);
+        slot.appendChild(iconSpan);
+        const arrow = commandDirArrow(cmd, simFacing);
+        if (arrow) {
+          const badge = document.createElement('span');
+          badge.className = 'rr-dir-badge';
+          badge.textContent = arrow;
+          slot.appendChild(badge);
+        }
+        simFacing = advanceSimFacing(simFacing, cmd);
+      }
+      queueEl.appendChild(slot);
+      queueSlotEls.push(slot);
+    }
+    updateJumpButtons();
+  }
+
+  function runProgram() {
+    if (gameOver || running || queue.length === 0) return;
+    running = true;
+    updateStatus();
+    updateRunBtn();
+    let i = 0;
+    function stepTick() {
+      if (i >= queue.length) {
+        finishRound();
+        return;
+      }
+      const cmd = queue[i];
+      let blocked = false;
+      if (cmd.type === 'turnCW' || cmd.type === 'turnCCW') {
+        botFacing = cmd.type === 'turnCW' ? RR_TURN_CW[botFacing] : RR_TURN_CCW[botFacing];
+      } else if (cmd.type === 'break' || cmd.type === 'breakForward') {
+        const vec = cmd.type === 'breakForward' ? RR_FACING_VECTORS[botFacing] : { dx: cmd.dx, dy: cmd.dy };
+        const tr = botPos.r + vec.dy, tc = botPos.c + vec.dx;
+        const key = `${tr},${tc}`;
+        if (tr >= 0 && tr < size && tc >= 0 && tc < size && rocks.has(key)) {
+          rocks.delete(key);
+        } else {
+          blocked = true;
+        }
+      } else if (cmd.type === 'jump' || cmd.type === 'jumpForward') {
+        const vec = cmd.type === 'jumpForward' ? RR_FACING_VECTORS[botFacing] : { dx: cmd.dx, dy: cmd.dy };
+        const result = resolveJump(vec, botPos);
+        blocked = result.outcome === 'blocked';
+        botPos = result.pos;
+        jumpUsed = true;
+        updateJumpButtons();
+      } else {
+        const vec = cmd.type === 'forward' ? RR_FACING_VECTORS[botFacing] : { dx: cmd.dx, dy: cmd.dy };
+        const nr = botPos.r + vec.dy, nc = botPos.c + vec.dx;
+        blocked = nr < 0 || nr >= size || nc < 0 || nc >= size || obstacles.has(`${nr},${nc}`) || rocks.has(`${nr},${nc}`) || pits.has(`${nr},${nc}`);
+        if (!blocked) botPos = { r: nr, c: nc };
+      }
+      queueSlotEls.forEach((el, idx) => {
+        el.classList.remove('success', 'blocked');
+        if (idx === i) el.classList.add(blocked ? 'blocked' : 'success');
+      });
+      draw();
+      i++;
+      if (botPos.r === target.r && botPos.c === target.c) {
+        setTimeout(finishRound, RR_TICK_MS);
+        return;
+      }
+      setTimeout(stepTick, RR_TICK_MS);
+    }
+    stepTick();
+  }
+
+  function finishRound() {
+    running = false;
+    queueSlotEls.forEach(el => el.classList.remove('success', 'blocked'));
+    if (botPos.r === target.r && botPos.c === target.c) {
+      gameOver = true;
+      status.textContent = `You reached the flag in ${round} round${round > 1 ? 's' : ''}! 🎉`;
+    } else {
+      round++;
+      queue = [];
+      renderQueue();
+      updateStatus();
+    }
+    updateRunBtn();
+    draw();
+  }
+
+  // Lockstep race execution: the computer's program for this round is a
+  // fresh BFS shortest path recomputed from its current position (so it
+  // always plays optimally, but only knows the grid - not the player's
+  // plan). Both bots' command #1 resolves before either's #2, and so on.
+  // A move into an obstacle nullifies just that bot's step; if both bots'
+  // resolved destinations would land on the same square, both moves are
+  // nullified instead (they stay put) rather than letting either through.
+  function runRace() {
+    if (gameOver || running || queue.length === 0) return;
+    running = true;
+    updateStatus();
+    updateRunBtn();
+
+    // The computer doesn't use Break or Jump yet, so rocks and pits are
+    // just as solid to it as regular obstacles for pathfinding purposes.
+    const computerBlocking = new Set([...obstacles, ...rocks, ...pits]);
+    const rawSteps = rrBfsPath(size, computerBlocking, computerPos, target);
+    const computerQueue = commandStyle === 'advanced'
+      ? rrPathToFacingCommands(rawSteps, computerFacing, RR_MAX_COMMANDS)
+      : rawSteps.slice(0, RR_MAX_COMMANDS).map(step => ({ type: 'move', dx: step.dx, dy: step.dy }));
+    const maxLen = Math.max(queue.length, computerQueue.length);
+    let i = 0;
+
+    function stepTick() {
+      if (i >= maxLen) {
+        finishRaceRoundIncomplete();
+        return;
+      }
+      const pCmd = queue[i];
+      const cCmd = computerQueue[i];
+
+      let playerNext = { ...botPos };
+      let playerOutcome = null;
+      if (pCmd) {
+        if (pCmd.type === 'turnCW' || pCmd.type === 'turnCCW') {
+          botFacing = pCmd.type === 'turnCW' ? RR_TURN_CW[botFacing] : RR_TURN_CCW[botFacing];
+          playerOutcome = 'success';
+        } else if (pCmd.type === 'break' || pCmd.type === 'breakForward') {
+          const vec = pCmd.type === 'breakForward' ? RR_FACING_VECTORS[botFacing] : { dx: pCmd.dx, dy: pCmd.dy };
+          const tr = botPos.r + vec.dy, tc = botPos.c + vec.dx;
+          const key = `${tr},${tc}`;
+          if (tr >= 0 && tr < size && tc >= 0 && tc < size && rocks.has(key)) {
+            rocks.delete(key);
+            playerOutcome = 'success';
+          } else {
+            playerOutcome = 'blocked';
+          }
+        } else if (pCmd.type === 'jump' || pCmd.type === 'jumpForward') {
+          const vec = pCmd.type === 'jumpForward' ? RR_FACING_VECTORS[botFacing] : { dx: pCmd.dx, dy: pCmd.dy };
+          const result = resolveJump(vec, botPos);
+          playerNext = result.pos;
+          playerOutcome = result.outcome;
+          jumpUsed = true;
+          updateJumpButtons();
+        } else {
+          const vec = pCmd.type === 'forward' ? RR_FACING_VECTORS[botFacing] : { dx: pCmd.dx, dy: pCmd.dy };
+          const nr = botPos.r + vec.dy, nc = botPos.c + vec.dx;
+          const blocked = nr < 0 || nr >= size || nc < 0 || nc >= size || obstacles.has(`${nr},${nc}`) || rocks.has(`${nr},${nc}`) || pits.has(`${nr},${nc}`);
+          if (blocked) {
+            playerOutcome = 'blocked';
+          } else {
+            playerNext = { r: nr, c: nc };
+            playerOutcome = 'success';
+          }
+        }
+      }
+
+      let computerNext = { ...computerPos };
+      if (cCmd) {
+        if (cCmd.type === 'turnCW' || cCmd.type === 'turnCCW') {
+          computerFacing = cCmd.type === 'turnCW' ? RR_TURN_CW[computerFacing] : RR_TURN_CCW[computerFacing];
+        } else {
+          const vec = cCmd.type === 'forward' ? RR_FACING_VECTORS[computerFacing] : { dx: cCmd.dx, dy: cCmd.dy };
+          const nr = computerPos.r + vec.dy, nc = computerPos.c + vec.dx;
+          const blocked = nr < 0 || nr >= size || nc < 0 || nc >= size || obstacles.has(`${nr},${nc}`) || rocks.has(`${nr},${nc}`) || pits.has(`${nr},${nc}`);
+          if (!blocked) computerNext = { r: nr, c: nc };
+        }
+      }
+
+      if (playerNext.r === computerNext.r && playerNext.c === computerNext.c) {
+        playerNext = { ...botPos };
+        computerNext = { ...computerPos };
+        if (playerOutcome) playerOutcome = 'collision';
+      }
+
+      botPos = playerNext;
+      computerPos = computerNext;
+
+      queueSlotEls.forEach((el, idx) => {
+        el.classList.remove('success', 'blocked', 'collision');
+        if (idx === i && playerOutcome) el.classList.add(playerOutcome);
+      });
+      draw();
+      i++;
+
+      const playerWon = botPos.r === target.r && botPos.c === target.c;
+      const computerWon = computerPos.r === target.r && computerPos.c === target.c;
+      if (playerWon || computerWon) {
+        setTimeout(() => finishRace(playerWon, computerWon), RR_TICK_MS);
+        return;
+      }
+      setTimeout(stepTick, RR_TICK_MS);
+    }
+    stepTick();
+  }
+
+  function finishRace(playerWon, computerWon) {
+    running = false;
+    gameOver = true;
+    queueSlotEls.forEach(el => el.classList.remove('success', 'blocked', 'collision'));
+    if (playerWon && computerWon) {
+      status.textContent = "It's a tie! You both reached the flag on the same move! 🤝";
+    } else if (playerWon) {
+      status.textContent = 'You win the race! 🎉';
+    } else {
+      status.textContent = 'The computer wins this race! Try again?';
+    }
+    updateRunBtn();
+    draw();
+  }
+
+  function finishRaceRoundIncomplete() {
+    running = false;
+    round++;
+    queue = [];
+    queueSlotEls.forEach(el => el.classList.remove('success', 'blocked', 'collision'));
+    renderQueue();
+    updateStatus();
+    updateRunBtn();
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0a0912';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const x = c * cell, y = r * cell;
+        const key = `${r},${c}`;
+        if (rocks.has(key)) {
+          ctx.fillStyle = '#8a6a4a';
+          ctx.fillRect(x, y, cell, cell);
+          ctx.strokeStyle = '#5c4a35';
+          ctx.lineWidth = Math.max(1, cell * 0.05);
+          ctx.beginPath();
+          ctx.moveTo(x + cell * 0.25, y + cell * 0.2);
+          ctx.lineTo(x + cell * 0.55, y + cell * 0.5);
+          ctx.lineTo(x + cell * 0.35, y + cell * 0.8);
+          ctx.moveTo(x + cell * 0.55, y + cell * 0.5);
+          ctx.lineTo(x + cell * 0.8, y + cell * 0.3);
+          ctx.stroke();
+        } else if (pits.has(key)) {
+          ctx.fillStyle = '#15111f';
+          ctx.fillRect(x, y, cell, cell);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, y, cell, cell);
+          ctx.clip();
+          ctx.strokeStyle = 'rgba(255, 201, 60, 0.4)';
+          ctx.lineWidth = cell * 0.14;
+          for (let o = -cell; o < cell * 2; o += cell * 0.32) {
+            ctx.beginPath();
+            ctx.moveTo(x + o, y);
+            ctx.lineTo(x + o - cell, y + cell);
+            ctx.stroke();
+          }
+          ctx.restore();
+          ctx.fillStyle = '#050409';
+          ctx.beginPath();
+          ctx.ellipse(x + cell * 0.5, y + cell * 0.5, cell * 0.34, cell * 0.27, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = obstacles.has(key) ? '#3a3374' : '#201c47';
+          ctx.fillRect(x, y, cell, cell);
+        }
+        ctx.strokeStyle = 'rgba(253, 251, 247, 0.15)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      }
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `${Math.floor(cell * 0.6)}px sans-serif`;
+    ctx.fillText('🚩', (target.c + 0.5) * cell, (target.r + 0.5) * cell);
+
+    if (commandStyle === 'advanced') {
+      rrDrawFacingBot(ctx, (botPos.c + 0.5) * cell, (botPos.r + 0.5) * cell, cell * 0.32, botFacing, '#4fc3f7');
+    } else {
+      ctx.font = `${Math.floor(cell * 0.7)}px sans-serif`;
+      ctx.fillText('🤖', (botPos.c + 0.5) * cell, (botPos.r + 0.5) * cell);
+    }
+
+    if (gameMode === 'race' && computerPos) {
+      if (commandStyle === 'advanced') {
+        rrDrawFacingBot(ctx, (computerPos.c + 0.5) * cell, (computerPos.r + 0.5) * cell, cell * 0.32, computerFacing, '#ff6b6a');
+      } else {
+        ctx.font = `${Math.floor(cell * 0.7)}px sans-serif`;
+        ctx.fillText('👾', (computerPos.c + 0.5) * cell, (computerPos.r + 0.5) * cell);
+      }
+    }
+  }
+
+  function rrDrawFacingBot(ctx, cx, cy, size, facing, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(RR_FACING_ANGLE[facing]);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.6, size * 0.7);
+    ctx.lineTo(-size * 0.6, -size * 0.7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+
+renderHub();
+</script>
+</body>
+</html>

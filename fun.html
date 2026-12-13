@@ -1,0 +1,3500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minigame Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <div class="marquee">
+    <h1>Eli & Theo's Arcade</h1>
+  </div>
+  <button id="home-btn" class="back-btn" style="margin-top: 24px;" type="button" onclick="location.href='index.html'">← Home</button>
+  <div id="screen"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="scripts.js"></script>
+<script>
+/* =========================================================
+   GAME REGISTRY
+   Each entry describes one arcade tile. `init(container)` is called when the player opens that game; it should render
+   into `container` and return an optional cleanup function.
+   To add a new minigame later: write an init() function and add one entry here. That's the whole integration point.
+   ========================================================= */
+const GAMES = [
+  { id: 'mining',      name: 'Sunstone Mine',    icon: '⛏️', color: 'sun',       ready: true, init: initMining },
+  { id: 'pet',         name: 'Emoji Pet',        icon: '😎', color: 'mint',      ready: true, init: initEmojiPet },
+  { id: 'tunnel',      name: 'Rocket Rush',      icon: '🚀', color: 'sky',     ready: true, init: initTunnelDash },
+  { id: 'cab',         name: 'Taxi Simulator',   icon: '🚕', color: 'grape',       ready: true, init: initCabRush },
+  { id: 'reeldeal',    name: 'Reel Deal',        icon: '🎣', color: 'coral',       ready: true, init: initFishing },
+  { id: 'farmstand',   name: 'Farm Stand',       icon: '🌾', color: 'tangerine',       ready: true, init: initFarm },
+];
+
+
+
+
+/* =========================================================
+   SUNSTONE MINE
+   A grid-based digger in the spirit of Motherload / SteamWorld
+   Dig. You control a miner from a Surface Hub: descend into a
+   persistent mine shaft (tunnels you've dug stay dug between
+   trips), dig tile-by-tile with the arrow keys / dpad, collect
+   ore and gems, and manage three resources:
+     - Fuel:   spent on every move, dig or not. Hit zero and a
+               rescue team brings you home, but you lose any
+               cargo you hadn't sold yet.
+     - Power:  spent digging (harder rock costs more) and by any
+               sensors you have toggled on. Hit zero and you can
+               still walk through tunnels you've already opened,
+               you just can't dig any further.
+     - Cargo:  each piece of ore/gem takes up capacity; once full
+               you can't pick up more until you sell at the hub.
+   A fixed goal - the Ancient Sunstone - sits deep in the hardest
+   rock in the mine. Reaching it (and getting it home) takes a
+   fully upgraded rig, which is what the whole dig/sell/upgrade
+   loop is building toward.
+   ========================================================= */
+function initMining(container) {
+  const GRID_COLS = 11;
+  const MAX_DEPTH = 50;      // number of rows in the shaft, row 0 = surface
+  const CELL = 26;
+  const VIEW_ROWS = 12;      // rows visible in the viewport at once
+  const HARDNESS_MAX = 5;
+  const POWER_COST_PER_HARDNESS = 3;
+  const SENSOR_RADIUS = 2;
+  const SENSOR_POWER_DRAIN = 1; // per sensor, per move, while active
+  const RECALL_FUEL_PER_ROW = 0.6;
+  const RELIC_CARGO_COST = 5;
+  const RELIC_VALUE = 500;
+  const RELIC_ROW = MAX_DEPTH - 2;
+  const RELIC_COL = Math.floor(GRID_COLS / 2);
+
+  const HARDNESS_COLORS = { 1: '#8a6a4f', 2: '#75593f', 3: '#5e4732', 4: '#463424', 5: '#2c2118' };
+  const SURFACE_BG = '#5fc9f5';   // sky blue, row 0 only
+  const TOPSOIL_BG = '#a9805a';   // light brown, row 1
+  const DEEP_BG = '#140f0b';      // near-black, bottom row
+
+  function hexToRgb(hex) {
+    const v = hex.replace('#', '');
+    return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+  }
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+  }
+  function lerpColor(hexA, hexB, t) {
+    const a = hexToRgb(hexA), b = hexToRgb(hexB);
+    return rgbToHex(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+  }
+  // Background color for a given row: sky blue at the surface, then a
+  // gradient from light brown (just below the surface) to near-black at
+  // the very bottom of the shaft.
+  function rowBackground(row) {
+    if (row <= 0) return SURFACE_BG;
+    const t = MAX_DEPTH > 2 ? (row - 1) / (MAX_DEPTH - 2) : 0;
+    return lerpColor(TOPSOIL_BG, DEEP_BG, Math.max(0, Math.min(1, t)));
+  }
+
+  const TREASURE_INFO = {
+    copper: { label: 'Copper Ore', value: 8, cargoCost: 1, color: '#c97b4a', icon: '\u25CF' },
+    silver: { label: 'Silver Ore', value: 18, cargoCost: 1, color: '#c9c9d6', icon: '\u25CF' },
+    gold:   { label: 'Gold Nugget', value: 38, cargoCost: 2, color: '#ffd23f', icon: '\u25CF' },
+    gem:    { label: 'Gemstone', value: 85, cargoCost: 2, color: '#f52dff', icon: '\u2666' },
+  };
+  const HAZARD_ICON = { gas: '\u2668', water: '\u2248', unstable: '\u26A0', lava: '\u25B2' };
+
+  // Depth bands: each defines a row range and weighted-random tables for
+  // rock hardness, treasure, and hazards. Deeper bands are harder, more
+  // valuable, and more dangerous - this is the natural pacing barrier
+  // that keeps you from reaching the bottom before you've upgraded. The
+  // hardness curve is intentionally gentle in the first couple of bands
+  // so there's always enough diggable rock to earn your next upgrade.
+  const DEPTH_BANDS = [
+    { name: 'Topsoil', from: 1, to: 9,
+      hardness: { 1: 72, 2: 23, 3: 5 },
+      treasureChance: 0.15, treasure: { copper: 90, silver: 10 },
+      hazardChance: 0.02, hazard: { gas: 100 } },
+    { name: 'Clay & Stone', from: 10, to: 22,
+      hardness: { 1: 22, 2: 38, 3: 28, 4: 12 },
+      treasureChance: 0.13, treasure: { copper: 40, silver: 50, gold: 10 },
+      hazardChance: 0.06, hazard: { gas: 60, water: 30, unstable: 10 } },
+    { name: 'Deep Rock', from: 23, to: 34,
+      hardness: { 2: 20, 3: 35, 4: 30, 5: 15 },
+      treasureChance: 0.11, treasure: { silver: 30, gold: 50, gem: 20 },
+      hazardChance: 0.09, hazard: { gas: 30, water: 30, unstable: 40 } },
+    { name: 'Magma Layer', from: 35, to: 44,
+      hardness: { 3: 20, 4: 35, 5: 45 },
+      treasureChance: 0.10, treasure: { gold: 40, gem: 60 },
+      hazardChance: 0.13, hazard: { unstable: 40, lava: 60 } },
+    { name: 'The Vault', from: 45, to: MAX_DEPTH - 1,
+      hardness: { 4: 25, 5: 75 },
+      treasureChance: 0.08, treasure: { gem: 100 },
+      hazardChance: 0.15, hazard: { lava: 100 } },
+  ];
+
+  const UPGRADES = {
+    fuel:  { label: 'Fuel Tank',  unit: 'fuel',  capacities: [45, 65, 90, 120, 155], costs: [35, 70, 120, 190] },
+    power: { label: 'Power Cell', unit: 'power', capacities: [30, 48, 70, 98, 130], costs: [35, 70, 120, 190] },
+    cargo: { label: 'Cargo Hold', unit: 'slots', capacities: [4, 6, 8, 10, 13], costs: [30, 60, 100, 160] },
+    drill: { label: 'Drill Rig',  unit: 'tier',  capacities: [1, 2, 3, 4, 5], costs: [40, 90, 160, 270] },
+  };
+  const UNLOCKS = {
+    treasureSensor: { label: 'Treasure Sensor', desc: 'Reveals nearby ore through rock (costs power while on)', cost: 100 },
+    hazardSensor:   { label: 'Hazard Sensor',   desc: 'Reveals nearby hazards through rock (costs power while on)', cost: 100 },
+    recall:         { label: 'Recall Beacon',   desc: 'Instantly return to the surface for a fuel cost', cost: 180 },
+  };
+
+  // ---- persistent state (survives hub <-> dig transitions) ----
+  let world = null;
+  let wallet = 0;
+  let levels = { fuel: 1, power: 1, cargo: 1, drill: 1 };
+  let unlocked = { treasureSensor: false, hazardSensor: false, recall: false };
+  let deepestRow = 0;
+  let hasWon = false;
+
+  // ---- current-run state ----
+  let miner = null;
+  let fuel = 0, power = 0, cargoUsed = 0, cargoItems = [];
+  let sensors = { treasure: false, hazard: false };
+  let runActive = false;
+
+  let screenMode = 'hub'; // 'hub' | 'dig'
+
+  const wrap = document.createElement('div');
+  container.appendChild(wrap);
+
+  function fuelCapacity() { return UPGRADES.fuel.capacities[levels.fuel - 1]; }
+  function powerCapacity() { return UPGRADES.power.capacities[levels.power - 1]; }
+  function cargoCapacity() { return UPGRADES.cargo.capacities[levels.cargo - 1]; }
+  function drillTier() { return UPGRADES.drill.capacities[levels.drill - 1]; }
+
+  function weightedPick(weights) {
+    const entries = Object.entries(weights);
+    const total = entries.reduce((sum, [, w]) => sum + w, 0);
+    let roll = Math.random() * total;
+    for (const [key, w] of entries) {
+      if (roll < w) return key;
+      roll -= w;
+    }
+    return entries[entries.length - 1][0];
+  }
+
+  function bandFor(row) {
+    return DEPTH_BANDS.find(b => row >= b.from && row <= b.to) || DEPTH_BANDS[DEPTH_BANDS.length - 1];
+  }
+
+  function generateWorld() {
+    const g = [];
+    for (let r = 0; r < MAX_DEPTH; r++) {
+      const row = [];
+      for (let c = 0; c < GRID_COLS; c++) {
+        if (r === 0) { row.push({ hardness: 0, content: null }); continue; }
+        const band = bandFor(r);
+        const hardness = Number(weightedPick(band.hardness));
+        let content = null;
+        const roll = Math.random();
+        if (roll < band.treasureChance) {
+          content = { type: 'treasure', key: weightedPick(band.treasure) };
+        } else if (roll < band.treasureChance + band.hazardChance) {
+          content = { type: 'hazard', key: weightedPick(band.hazard) };
+        }
+        row.push({ hardness, content });
+      }
+      g.push(row);
+    }
+    g[RELIC_ROW][RELIC_COL] = { hardness: HARDNESS_MAX, content: { type: 'relic' } };
+    return g;
+  }
+
+  function resetWorld() {
+    world = generateWorld();
+    wallet = 0;
+    levels = { fuel: 1, power: 1, cargo: 1, drill: 1 };
+    unlocked = { treasureSensor: false, hazardSensor: false, recall: false };
+    deepestRow = 0;
+    hasWon = false;
+    screenMode = 'hub';
+    render();
+  }
+  resetWorld();
+
+  function render() {
+    wrap.innerHTML = '';
+    if (screenMode === 'hub') renderHubScreen();
+    else renderDigScreen();
+  }
+
+  /* ---------------- HUB SCREEN ---------------- */
+  function renderHubScreen() {
+    const panel = document.createElement('div');
+    panel.className = 'game-panel';
+
+    const stats = document.createElement('div');
+    stats.className = 'mine-hub-stats';
+    stats.innerHTML = `<span class="coin">\u25CF ${wallet} coins</span> &nbsp;\u2022&nbsp; Deepest: ${deepestRow} &nbsp;\u2022&nbsp; ${hasWon ? 'Sunstone recovered! \uD83C\uDFC6' : 'Sunstone: undiscovered'}`;
+    panel.appendChild(stats);
+
+    const shop = document.createElement('div');
+    shop.className = 'mine-shop';
+
+    Object.keys(UPGRADES).forEach(key => shop.appendChild(makeUpgradeRow(key)));
+    Object.keys(UNLOCKS).forEach(key => shop.appendChild(makeUnlockRow(key)));
+
+    panel.appendChild(shop);
+
+    const descendBtn = document.createElement('button');
+    descendBtn.className = 'primary-btn';
+    descendBtn.textContent = 'Descend \u26CF\uFE0F';
+    descendBtn.addEventListener('click', startDescend);
+    panel.appendChild(descendBtn);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'mine-shop-buy-btn';
+    resetBtn.textContent = 'Start a new mine (resets everything)';
+    let resetArmed = false;
+    resetBtn.addEventListener('click', () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        resetBtn.textContent = 'Really reset coins, upgrades & the shaft? Click to confirm';
+        return;
+      }
+      resetWorld();
+    });
+    panel.appendChild(resetBtn);
+
+    wrap.appendChild(panel);
+  }
+
+  function makeUpgradeRow(key) {
+    const def = UPGRADES[key];
+    const lvl = levels[key];
+    const maxed = lvl >= def.capacities.length;
+    const row = document.createElement('div');
+    row.className = 'mine-shop-row';
+
+    const info = document.createElement('div');
+    info.className = 'mine-shop-info';
+    const title = document.createElement('div');
+    title.className = 'mine-shop-title';
+    title.textContent = `${def.label} - Lv.${lvl}`;
+    const detail = document.createElement('div');
+    detail.className = 'mine-shop-detail';
+    detail.textContent = maxed
+      ? `Max level (${def.capacities[lvl - 1]} ${def.unit})`
+      : `${def.capacities[lvl - 1]} \u2192 ${def.capacities[lvl]} ${def.unit}`;
+    info.appendChild(title);
+    info.appendChild(detail);
+
+    const btn = document.createElement('button');
+    btn.className = 'mine-shop-buy-btn';
+    const cost = maxed ? null : def.costs[lvl - 1];
+    btn.textContent = maxed ? 'MAX' : `Buy (${cost})`;
+    btn.disabled = maxed || wallet < cost;
+    btn.addEventListener('click', () => buyUpgrade(key));
+
+    row.appendChild(info);
+    row.appendChild(btn);
+    return row;
+  }
+
+  function makeUnlockRow(key) {
+    const def = UNLOCKS[key];
+    const owned = unlocked[key];
+    const row = document.createElement('div');
+    row.className = 'mine-shop-row';
+
+    const info = document.createElement('div');
+    info.className = 'mine-shop-info';
+    const title = document.createElement('div');
+    title.className = 'mine-shop-title';
+    title.textContent = def.label;
+    const detail = document.createElement('div');
+    detail.className = 'mine-shop-detail';
+    detail.textContent = def.desc;
+    info.appendChild(title);
+    info.appendChild(detail);
+
+    const btn = document.createElement('button');
+    btn.className = 'mine-shop-buy-btn';
+    btn.textContent = owned ? 'Owned' : `Unlock (${def.cost})`;
+    btn.disabled = owned || wallet < def.cost;
+    btn.addEventListener('click', () => buyUnlock(key));
+
+    row.appendChild(info);
+    row.appendChild(btn);
+    return row;
+  }
+
+  function buyUpgrade(key) {
+    const def = UPGRADES[key];
+    const lvl = levels[key];
+    if (lvl >= def.capacities.length) return;
+    const cost = def.costs[lvl - 1];
+    if (wallet < cost) return;
+    wallet -= cost;
+    levels[key]++;
+    render();
+  }
+
+  function buyUnlock(key) {
+    const def = UNLOCKS[key];
+    if (unlocked[key] || wallet < def.cost) return;
+    wallet -= def.cost;
+    unlocked[key] = true;
+    render();
+  }
+
+  function startDescend() {
+    miner = { row: 0, col: Math.floor(GRID_COLS / 2) };
+    fuel = fuelCapacity();
+    power = powerCapacity();
+    cargoUsed = 0;
+    cargoItems = [];
+    sensors = { treasure: false, hazard: false };
+    runActive = true;
+    screenMode = 'dig';
+    render();
+  }
+
+  /* ---------------- DIG SCREEN ---------------- */
+  let canvas, ctx, hudFuelFill, hudPowerFill, hudCargoFill, hudFuelLabel, hudPowerLabel, hudCargoLabel, depthLabel;
+
+  function renderDigScreen() {
+    const panel = document.createElement('div');
+    panel.className = 'game-panel';
+
+    const hud = document.createElement('div');
+    hud.className = 'mine-hud';
+    hud.appendChild(makeBarGroup('fuel', 'Fuel'));
+    hud.appendChild(makeBarGroup('power', 'Power'));
+    hud.appendChild(makeBarGroup('cargo', 'Cargo'));
+    panel.appendChild(hud);
+
+    depthLabel = document.createElement('div');
+    depthLabel.className = 'status-line';
+    panel.appendChild(depthLabel);
+
+    canvas = document.createElement('canvas');
+    canvas.className = 'mine-canvas';
+    canvas.width = GRID_COLS * CELL;
+    canvas.height = VIEW_ROWS * CELL;
+    ctx = canvas.getContext('2d');
+    panel.appendChild(canvas);
+
+    const dpad = document.createElement('div');
+    dpad.className = 'dpad';
+    dpad.appendChild(makeDpadBtn('dpad-up', '\u2191', 0, -1));
+    dpad.appendChild(makeDpadBtn('dpad-left', '\u2190', -1, 0));
+    dpad.appendChild(makeDpadBtn('dpad-right', '\u2192', 1, 0));
+    dpad.appendChild(makeDpadBtn('dpad-down', '\u2193', 0, 1));
+    panel.appendChild(dpad);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'mine-toolbar';
+    if (unlocked.treasureSensor) toolbar.appendChild(makeSensorBtn('treasure', 'Treasure Sensor'));
+    if (unlocked.hazardSensor) toolbar.appendChild(makeSensorBtn('hazard', 'Hazard Sensor'));
+    if (unlocked.recall) {
+      const recallBtn = document.createElement('button');
+      recallBtn.className = 'chip-btn';
+      recallBtn.textContent = 'Recall to Surface';
+      recallBtn.addEventListener('click', useRecall);
+      toolbar.appendChild(recallBtn);
+    }
+    panel.appendChild(toolbar);
+
+    wrap.appendChild(panel);
+
+    window.addEventListener('keydown', keyHandler);
+    updateHud();
+    draw();
+  }
+
+  function makeBarGroup(key, label) {
+    const group = document.createElement('div');
+    group.className = 'mine-bar-group';
+    const labelEl = document.createElement('div');
+    labelEl.className = 'mine-bar-label';
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = label;
+    const valueSpan = document.createElement('span');
+    labelEl.appendChild(nameSpan);
+    labelEl.appendChild(valueSpan);
+    const track = document.createElement('div');
+    track.className = 'mine-bar-track';
+    const fill = document.createElement('div');
+    fill.className = 'mine-bar-fill ' + key;
+    track.appendChild(fill);
+    group.appendChild(labelEl);
+    group.appendChild(track);
+    if (key === 'fuel') { hudFuelFill = fill; hudFuelLabel = valueSpan; }
+    if (key === 'power') { hudPowerFill = fill; hudPowerLabel = valueSpan; }
+    if (key === 'cargo') { hudCargoFill = fill; hudCargoLabel = valueSpan; }
+    return group;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => attemptMove(dx, dy));
+    return b;
+  }
+
+  function makeSensorBtn(key, label) {
+    const b = document.createElement('button');
+    const noPower = power <= 0;
+    b.className = 'chip-btn' + (sensors[key] ? ' active' : '');
+    b.textContent = label + (sensors[key] ? ' (on)' : ' (off)');
+    b.disabled = noPower && !sensors[key]; // can't switch on with no power, but can still switch off
+    b.addEventListener('click', () => {
+      if (noPower && !sensors[key]) return;
+      sensors[key] = !sensors[key];
+      render();
+    });
+    return b;
+  }
+
+  function keyHandler(e) {
+    const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (map[e.key]) {
+      e.preventDefault();
+      attemptMove(map[e.key][0], map[e.key][1]);
+    }
+  }
+
+  function updateHud() {
+    if (!hudFuelFill) return;
+    hudFuelFill.style.width = Math.max(0, (fuel / fuelCapacity()) * 100) + '%';
+    hudPowerFill.style.width = Math.max(0, (power / powerCapacity()) * 100) + '%';
+    hudCargoFill.style.width = Math.max(0, (cargoUsed / cargoCapacity()) * 100) + '%';
+    hudFuelLabel.textContent = `${Math.max(0, Math.round(fuel))}/${fuelCapacity()}`;
+    hudPowerLabel.textContent = `${Math.max(0, Math.round(power))}/${powerCapacity()}`;
+    hudCargoLabel.textContent = `${cargoUsed}/${cargoCapacity()}`;
+    depthLabel.textContent = `Depth ${miner.row}  \u2022  Drill Tier ${drillTier()}  \u2022  Walk back to Depth 0 to sell & return`;
+  }
+
+  function attemptMove(dx, dy) {
+    if (!runActive) return;
+    const nr = miner.row + dy;
+    const nc = miner.col + dx;
+    if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= MAX_DEPTH) return;
+    if (fuel <= 0) return;
+
+    const tile = world[nr][nc];
+    if (tile.hardness > 0) {
+      if (tile.hardness > drillTier()) {
+        showToast(`Need Drill Tier ${tile.hardness} to break through here`);
+        return;
+      }
+      const powerCost = tile.hardness * POWER_COST_PER_HARDNESS;
+      if (power < powerCost) {
+        showToast('Not enough power to dig!');
+        return;
+      }
+      power -= powerCost;
+      digTile(tile);
+    }
+
+    const cameFromBelow = miner.row > 0 && nr === 0;
+
+    fuel -= 1;
+    if (sensors.treasure) power = Math.max(0, power - SENSOR_POWER_DRAIN);
+    if (sensors.hazard) power = Math.max(0, power - SENSOR_POWER_DRAIN);
+    let sensorsAutoDisabled = false;
+    if (power <= 0 && (sensors.treasure || sensors.hazard)) {
+      sensors.treasure = false;
+      sensors.hazard = false;
+      sensorsAutoDisabled = true;
+      showToast('Power depleted - sensors switched off.');
+    }
+
+    miner.row = nr;
+    miner.col = nc;
+    if (miner.row > deepestRow) {
+      deepestRow = miner.row;
+      wallet += 5;
+      showToast(`New depth reached! +5 coins`);
+    }
+
+    tryPickup(tile);
+
+    if (fuel <= 0) {
+      strandAndReturn();
+      return;
+    }
+    if (cameFromBelow) {
+      returnToSurface(false);
+      return;
+    }
+    if (sensorsAutoDisabled) {
+      render(); // rebuild the toolbar so the sensor buttons reflect the off state
+      return;
+    }
+    updateHud();
+    draw();
+  }
+
+  function digTile(tile) {
+    tile.hardness = 0;
+    const content = tile.content;
+    if (!content) return;
+    if (content.type === 'hazard') {
+      triggerHazard(content.key);
+      tile.content = null;
+    }
+    // treasure / relic content is left in place and picked up in tryPickup(),
+    // which also handles the case where you dug it but had no cargo room yet.
+  }
+
+  function tryPickup(tile) {
+    const content = tile.content;
+    if (!content || content.type === 'hazard') return;
+    const cost = content.type === 'relic' ? RELIC_CARGO_COST : TREASURE_INFO[content.key].cargoCost;
+    if (cargoUsed + cost > cargoCapacity()) {
+      if (content.type === 'relic') showToast('The Sunstone is too heavy to carry - upgrade your Cargo Hold!');
+      return; // leave it for later
+    }
+    cargoUsed += cost;
+    cargoItems.push(content.type === 'relic' ? 'relic' : content.key);
+    tile.content = null;
+    showToast(content.type === 'relic' ? 'You uncovered the Ancient Sunstone!!' : `Found ${TREASURE_INFO[content.key].label}!`);
+  }
+
+  function triggerHazard(key) {
+    if (key === 'gas') {
+      power = Math.max(0, power - 20);
+      showToast('\u2668 Gas pocket! Power drained.');
+    } else if (key === 'water') {
+      if (cargoItems.length) {
+        const lost = cargoItems.pop();
+        cargoUsed -= lost === 'relic' ? RELIC_CARGO_COST : TREASURE_INFO[lost].cargoCost;
+        showToast(`\u2248 Flooded! You lost your ${lost === 'relic' ? 'Sunstone' : TREASURE_INFO[lost].label}.`);
+      } else {
+        showToast('\u2248 A pocket of water floods in.');
+      }
+    } else if (key === 'unstable') {
+      fuel = Math.max(0, fuel - 10);
+      power = Math.max(0, power - 10);
+      showToast('\u26A0 Cave-in! Scrambled to safety.');
+    } else if (key === 'lava') {
+      fuel = Math.max(0, fuel - 30);
+      power = Math.max(0, power - 30);
+      showToast('\u25B2 Lava! Major fuel and power loss!');
+    }
+  }
+
+  function strandAndReturn() {
+    showToast('Out of fuel - rescue team brings you home, but your cargo is lost!');
+    cargoItems = [];
+    cargoUsed = 0;
+    returnToSurface(true);
+  }
+
+  function useRecall() {
+    const cost = Math.ceil(miner.row * RECALL_FUEL_PER_ROW);
+    if (fuel < cost) {
+      showToast(`Need ${cost} fuel to recall from this depth`);
+      return;
+    }
+    fuel -= cost;
+    returnToSurface(false);
+  }
+
+  function returnToSurface(alreadySettled) {
+    runActive = false;
+    window.removeEventListener('keydown', keyHandler);
+    if (!alreadySettled) {
+      let earned = 0;
+      cargoItems.forEach(key => { earned += key === 'relic' ? RELIC_VALUE : TREASURE_INFO[key].value; });
+      wallet += earned;
+      if (cargoItems.includes('relic') && !hasWon) {
+        hasWon = true;
+        showToast('\uD83C\uDFC6 You brought the Ancient Sunstone home!');
+      } else if (earned > 0) {
+        showToast(`Sold your cargo for ${earned} coins!`);
+      }
+    }
+    cargoItems = [];
+    cargoUsed = 0;
+    screenMode = 'hub';
+    render();
+  }
+
+  function sensorReveal(kind) {
+    // Returns true if a tile at (r,c) should show a peek-through icon.
+    return (r, c) => {
+      if (!sensors[kind]) return false;
+      const dist = Math.abs(r - miner.row) + Math.abs(c - miner.col);
+      return dist > 0 && dist <= SENSOR_RADIUS;
+    };
+  }
+
+  function draw() {
+    let camStart = miner.row - Math.floor(VIEW_ROWS / 2);
+    camStart = Math.max(0, Math.min(camStart, MAX_DEPTH - VIEW_ROWS));
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const showTreasure = sensorReveal('treasure');
+    const showHazard = sensorReveal('hazard');
+
+    for (let i = 0; i < VIEW_ROWS; i++) {
+      const r = camStart + i;
+      if (r < 0 || r >= MAX_DEPTH) continue;
+      const y = i * CELL;
+      ctx.fillStyle = rowBackground(r);
+      ctx.fillRect(0, y, canvas.width, CELL);
+      for (let c = 0; c < GRID_COLS; c++) {
+        const tile = world[r][c];
+        const x = c * CELL;
+        if (tile.hardness > 0) {
+          ctx.fillStyle = HARDNESS_COLORS[tile.hardness];
+          ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
+          const reachable = tile.hardness <= drillTier();
+          ctx.fillStyle = reachable ? 'rgba(253,251,247,0.55)' : 'rgba(255,107,106,0.75)';
+          ctx.font = "bold 11px 'Baloo 2', sans-serif";
+          ctx.fillText(String(tile.hardness), x + CELL / 2, y + CELL / 2);
+          if (tile.content && tile.content.type === 'treasure' && showTreasure(r, c)) {
+            ctx.fillStyle = TREASURE_INFO[tile.content.key].color;
+            ctx.fillText('\u2726', x + CELL / 2, y + 6);
+          } else if (tile.content && tile.content.type === 'relic' && showTreasure(r, c)) {
+            ctx.fillStyle = '#ffb14a';
+            ctx.fillText('\u2726', x + CELL / 2, y + 6);
+          } else if (tile.content && tile.content.type === 'hazard' && showHazard(r, c)) {
+            ctx.fillStyle = '#ff6b6a';
+            ctx.fillText(HAZARD_ICON[tile.content.key], x + CELL / 2, y + 6);
+          }
+        } else {
+          if (tile.content && tile.content.type === 'treasure') {
+            ctx.fillStyle = TREASURE_INFO[tile.content.key].color;
+            ctx.font = "14px sans-serif";
+            ctx.fillText(TREASURE_INFO[tile.content.key].icon, x + CELL / 2, y + CELL / 2);
+          } else if (tile.content && tile.content.type === 'relic') {
+            ctx.fillStyle = '#ffb14a';
+            ctx.font = "14px sans-serif";
+            ctx.fillText('\u2666', x + CELL / 2, y + CELL / 2);
+          }
+        }
+      }
+    }
+
+    const minerScreenRow = miner.row - camStart;
+    ctx.font = `${Math.floor(CELL * 0.75)}px sans-serif`;
+    ctx.fillStyle = '#fdfbf7'; // reset to opaque - otherwise the emoji can inherit a
+                               // leftover semi-transparent fillStyle from the last
+                               // tile drawn above and render dimmed
+    ctx.fillText('\u26CF\uFE0F', miner.col * CELL + CELL / 2, minerScreenRow * CELL + CELL / 2);
+  }
+
+  return function cleanup() {
+    window.removeEventListener('keydown', keyHandler);
+  };
+}
+
+
+/* =========================================================
+   EMOJI PET
+   A tiny virtual pet. It tracks a handful of hidden numeric
+   "conditions" (hunger, thirst, tiredness, boredom, health,
+   temperature) that drift on their own over time. Rather than
+   showing those numbers to the player, a single face emoji is
+   picked each tick to express how the pet is feeling, plus an
+   optional speech-bubble emoji hinting what it wants.
+
+   HOW TO CUSTOMIZE
+   - PET_CONFIG below controls pacing (how fast conditions
+     drift), thresholds (when a face like "hungry" or "sick"
+     kicks in), and reaction timing. Everything is in one place
+     so you can retune the game's speed without touching logic.
+   - PET_ACTIONS is the full list of buttons the player can
+     press. Each action is a small data object describing what
+     it does to the pet's conditions - see the comment above
+     the array for the exact shape. Add a new action, or a new
+     option under an existing action's `options` list, and it
+     shows up in the UI automatically.
+   - FACE_EMOJI / WANT_EMOJI map internal state names to the
+     emoji actually shown; swap any emoji here without touching
+     the simulation logic.
+   ========================================================= */
+function initEmojiPet(container) {
+
+  // Flip this to false to hide the numeric debug meters once
+  // you're done tuning PET_CONFIG - or just delete the block
+  // marked "DEBUG METERS" further down in renderPanel().
+  const SHOW_DEBUG_METERS = true;
+
+  const PET_CONFIG = {
+    TICK_MS: 500,           // simulation update interval (ms) - also the smallest step conditions move in
+
+    // Baseline: seconds for a condition at rate multiplier 1.0 to
+    // travel the full 0-100 range while the pet is awake. Lower
+    // this to make the whole game move faster; raise it to slow
+    // everything down. (Per-condition multipliers below scale
+    // relative to this number, so hunger/thirst/etc. keep their
+    // relative pacing to each other no matter what this is set to.)
+    PACE_SECONDS: 55,
+
+    // Relative speed of each condition while awake, multiplied
+    // against PACE_SECONDS above. 1.0 = baseline pace, <1 = slower,
+    // >1 = faster. Thirst rises slower than hunger, per the design.
+    AWAKE_RATES: { hunger: 1.0, thirst: 0.6, tiredness: 0.8, boredom: 0.9 },
+
+    // While asleep, hunger/thirst still creep up but slowly; boredom
+    // is paused entirely (a sleeping pet isn't bored) and tiredness
+    // is handled separately by SLEEP_RECOVERY_SECONDS below.
+    ASLEEP_RATES: { hunger: 0.35, thirst: 0.35, boredom: 0 },
+
+    SLEEP_RECOVERY_SECONDS: 22,     // seconds of sleep for tiredness to go from 100 -> 0
+    TEMP_DRIFT_PER_TICK: 0.4,       // how many degrees/tick temperature eases back toward neutral (0) on its own
+    HEALTH_DECAY_PER_TICK: 0.5,     // health lost per tick, PER simultaneous bad condition (this is how maladies "stack")
+    HEALTH_REGEN_PER_TICK: 0.3,     // health regained per tick when nothing is in a bad zone
+
+    REACTION_MS: 2600,              // how long a triggered reaction face (laughing, partying, etc.) stays up before reverting to mood
+    IDLE_REACTION_CHANCE: 0.012,    // odds per tick of a random "thinking" / "being silly" flourish when the pet is otherwise content
+
+    THRESHOLDS: {
+      sick: 25,          // health below this -> sick face
+      hot: 65,            // temperature above this -> hot face (and below -hot -> cold face)
+      tiredHigh: 78,
+      hungryHigh: 72,
+      thirstyHigh: 72,
+      boredHigh: 78,
+      want: 45,           // a condition above this (but below its "High" threshold) triggers an early speech-bubble hint
+      happyMax: 30,        // if the single worst condition is under this, the pet is "happy" instead of merely "neutral"
+    },
+  };
+
+  /* ---------------------------------------------------------
+     Face states. All 16 requested moods, mapped to one emoji
+     each. "silly" = being silly, "hug" = giving a hug.
+     --------------------------------------------------------- */
+  const FACE_EMOJI = {
+    neutral: '😐', happy: '🙂', excited: '🤩', laughing: '😂', giggling: '😆',
+    silly: '🤪', hug: '🤗', thinking: '🤔', partying: '🥳', hungry: '🤤',
+    tired: '🥱', sleeping: '😴', sick: '🤒', hot: '🥵', cold: '🥶', sad: '🙁',
+  };
+  const FACE_LABEL = { silly: 'being silly', hug: 'giving a hug' };
+
+  const PET_NAMES = ['Mochi', 'Biscuit', 'Pixel', 'Noodle', 'Waffle', 'Bubbles', 'Sprout', 'Peanut', 'Miso', 'Nugget'];
+
+  /* =========================================================
+     PET ACTIONS
+     Each entry is a button in the action tray.
+
+       id        unique string
+       label     button text
+       icon      button emoji
+       awake     true  = only usable while the pet is awake (default)
+                 false = only usable while the pet is asleep
+                 'any' = usable either way
+       effects   object of condition deltas applied on use, e.g.
+                 { hunger: -30, health: -4 }. Values are clamped
+                 to each condition's valid range automatically.
+                 (temperature ranges -100..100, everything else 0..100)
+       reaction  optional face id (see FACE_EMOJI) shown for
+                 PET_CONFIG.REACTION_MS before the face reverts
+                 to whatever the pet's baseline mood is
+       message   flavor text for the toast; {name} is replaced
+                 with the pet's name
+       setSleep  true/false - toggles whether the pet is asleep
+                 (used by the bed actions instead of `effects`)
+       enabled(conditions, asleep)  optional guard; return false
+                 to grey the button out
+       disabledMessage  toast shown if clicked while disabled
+       options   instead of a single effects/reaction/message,
+                 provide a list of the same shape to open a
+                 sub-menu (e.g. choice of food). Each option can
+                 also set its own `enabled`.
+
+     Add a new action (or a new option under an existing one)
+     and it appears in the UI with no other code changes.
+     ========================================================= */
+  const PET_ACTIONS = [
+    {
+      id: 'talk', label: 'Talk', icon: '💬', awake: true,
+      effects: { boredom: -14 }, reaction: 'thinking',
+      message: '{name} listens closely and tilts its head. 💬',
+    },
+    {
+      id: 'joke', label: 'Tell Joke', icon: '🎭', awake: true,
+      options: [
+        { id: 'pun', label: 'A Pun', icon: '😏', effects: { boredom: -18 }, reaction: 'giggling', message: '{name} groans, then giggles anyway. 😆' },
+        { id: 'knock', label: 'Knock-Knock', icon: '🚪', effects: { boredom: -30 }, reaction: 'laughing', message: '{name} cracks up at the knock-knock joke! 😂' },
+      ],
+    },
+    {
+      id: 'play', label: 'Play Game', icon: '🎮', awake: true,
+      options: [
+        { id: 'fetch', label: 'Fetch', icon: '🎾', effects: { boredom: -34, tiredness: 14, hunger: 4 }, reaction: 'laughing', message: '{name} bounds after the ball, having a blast! 🎾' },
+        { id: 'hide', label: 'Hide & Seek', icon: '🙈', effects: { boredom: -28, tiredness: 8 }, reaction: 'giggling', message: '{name} pops out from hiding, giggling. 🙈' },
+        { id: 'tag', label: 'Tag', icon: '🏃', effects: { boredom: -38, tiredness: 20, hunger: 6, thirst: 4 }, reaction: 'excited', message: "{name} zooms around, thrilled to play tag! 🏃" },
+      ],
+    },
+    {
+      id: 'party', label: 'Have Party', icon: '🎉', awake: true,
+      effects: { boredom: -55, tiredness: 18, hunger: 12, thirst: 12 }, reaction: 'partying',
+      message: '{name} throws confetti everywhere - party time! 🎉',
+    },
+    {
+      id: 'hug', label: 'Give Hug', icon: '🫂', awake: true,
+      effects: { boredom: -10, health: 4 }, reaction: 'hug',
+      message: '{name} melts into a big warm hug. 🤗',
+    },
+    {
+      id: 'feed', label: 'Feed', icon: '🍽️', awake: true,
+      options: [
+        { id: 'banana', label: 'Banana', icon: '🍌', effects: { hunger: -30, thirst: -3 }, reaction: 'happy', message: '{name} happily peels and munches a banana. 🍌' },
+        { id: 'sandwich', label: 'Sandwich', icon: '🥪', effects: { hunger: -45, thirst: -2 }, reaction: 'happy', message: '{name} takes a big satisfied bite of sandwich. 🥪' },
+        { id: 'pizza', label: 'Pizza', icon: '🍕', effects: { hunger: -50, thirst: 4, health: -4 }, reaction: 'excited', message: '{name} devours a greasy, delicious slice of pizza! 🍕' },
+        { id: 'salad', label: 'Salad', icon: '🥗', effects: { hunger: -22, health: 6 }, reaction: 'happy', message: '{name} crunches through a healthy salad. 🥗' },
+        { id: 'candy', label: 'Candy', icon: '🍬', effects: { hunger: -10, boredom: -10, health: -6 }, reaction: 'excited', message: '{name} gets a sugar rush from the candy! 🍬' },
+      ],
+    },
+    {
+      id: 'drink', label: 'Give Drink', icon: '🥤', awake: true,
+      options: [
+        { id: 'water', label: 'Water', icon: '💧', effects: { thirst: -42 }, reaction: 'happy', message: '{name} gulps down a refreshing glass of water. 💧' },
+        { id: 'juice', label: 'Juice', icon: '🧃', effects: { thirst: -32, hunger: -5, boredom: -5 }, reaction: 'happy', message: '{name} sips juice through a tiny straw. 🧃' },
+        { id: 'milk', label: 'Warm Milk', icon: '🥛', effects: { thirst: -25, health: 3, tiredness: 8 }, reaction: 'happy', message: '{name} drinks warm milk and gets a little drowsy. 🥛' },
+      ],
+    },
+    {
+      id: 'medicine', label: 'Medicine', icon: '💊', awake: 'any',
+      effects: { health: 35 }, reaction: 'silly',
+      message: '{name} makes a face at the taste, but feels better already. 💊',
+      enabled: (c) => c.health < 95,
+      disabledMessage: '{name} is already feeling great - no medicine needed!',
+    },
+    {
+      id: 'heatUp', label: 'Heat Up', icon: '🔥', awake: 'any',
+      effects: { temperature: 24 },
+      message: 'You turn up the heat for {name}. 🔥',
+    },
+    {
+      id: 'heatDown', label: 'Cool Down', icon: '❄️', awake: 'any',
+      effects: { temperature: -24 },
+      message: 'You turn on a cool breeze for {name}. ❄️',
+    },
+    {
+      id: 'sleep', label: 'Put to Bed', icon: '😴', awake: true,
+      setSleep: true, reaction: 'sleeping',
+      message: '{name} curls up and drifts off to sleep. 💤',
+    },
+    {
+      id: 'wake', label: 'Wake Up', icon: '⏰', awake: false,
+      setSleep: false, reaction: 'excited',
+      message: '{name} wakes up with a big stretch! ⏰',
+    },
+  ];
+
+  // Speech-bubble hint icons: what the pet wants in order to feel
+  // better about a given condition (not the condition itself).
+  const WANT_EMOJI = {
+    hunger: '🍔', thirst: '💧', boredom: '🎮', tiredness: '💤',
+    hot: '❄️', cold: '🔥', health: '💊',
+  };
+
+  // ---- helpers ----
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const fill = (str, vars) => str.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : ''));
+  const rateOf = (stat) => (100 / PET_CONFIG.PACE_SECONDS) * PET_CONFIG.AWAKE_RATES[stat];
+
+  // ---- state (fresh + randomized every time the game opens) ----
+  const petName = PET_NAMES[Math.floor(Math.random() * PET_NAMES.length)];
+  let conditions = {
+    hunger: rand(15, 65),
+    thirst: rand(10, 55),
+    tiredness: rand(10, 60),
+    boredom: rand(15, 65),
+    temperature: rand(-35, 35),
+    health: rand(65, 100),
+  };
+  let asleep = Math.random() < 0.15;
+  if (asleep) conditions.tiredness = rand(55, 90);
+
+  let reactionFace = null;
+  let reactionUntil = 0;
+  let openMenuId = null;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'game-panel';
+  container.appendChild(wrap);
+
+  wrap.innerHTML = `
+    <div class="pet-name">${petName}</div>
+    <div class="pet-stage">
+      <div class="pet-bubble hidden" id="petBubble"></div>
+      <div class="pet-face" id="petFace">😐</div>
+    </div>
+    <div class="pet-mood-label" id="petMood"></div>
+    <div class="pet-meters" id="petMeters"></div>
+    <div class="pet-actions-label">What should ${petName} do?</div>
+    <div class="chip-toggle" id="petActions"></div>
+  `;
+
+  const faceEl = wrap.querySelector('#petFace');
+  const bubbleEl = wrap.querySelector('#petBubble');
+  const moodEl = wrap.querySelector('#petMood');
+  const metersEl = wrap.querySelector('#petMeters');
+  const actionsEl = wrap.querySelector('#petActions');
+
+  function computeBaselineFace() {
+    const c = conditions, T = PET_CONFIG.THRESHOLDS;
+    if (asleep) return 'sleeping';
+    if (c.health < T.sick) return 'sick';
+    if (c.temperature > T.hot) return 'hot';
+    if (c.temperature < -T.hot) return 'cold';
+    if (c.tiredness > T.tiredHigh) return 'tired';
+    if (c.hunger > T.hungryHigh) return 'hungry';
+    if (c.thirst > T.thirstyHigh) return 'hungry'; // no dedicated "thirsty" face - bubble clarifies it's water they want
+    if (c.boredom > T.boredHigh) return 'sad';
+    const worst = Math.max(c.hunger, c.thirst, c.tiredness, c.boredom, Math.abs(c.temperature), 100 - c.health);
+    return worst < T.happyMax ? 'happy' : 'neutral';
+  }
+
+  function computeWant() {
+    if (asleep) return '💤';
+    const c = conditions, T = PET_CONFIG.THRESHOLDS;
+    const candidates = [];
+    if (c.hunger > T.want) candidates.push([c.hunger, WANT_EMOJI.hunger]);
+    if (c.thirst > T.want) candidates.push([c.thirst, WANT_EMOJI.thirst]);
+    if (c.boredom > T.want) candidates.push([c.boredom, WANT_EMOJI.boredom]);
+    if (c.tiredness > T.want) candidates.push([c.tiredness, WANT_EMOJI.tiredness]);
+    if (c.temperature > T.want) candidates.push([c.temperature, WANT_EMOJI.hot]);
+    if (-c.temperature > T.want) candidates.push([-c.temperature, WANT_EMOJI.cold]);
+    if (c.health < 100 - T.want) candidates.push([100 - c.health, WANT_EMOJI.health]);
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b[0] - a[0]);
+    return candidates[0][1];
+  }
+
+  function triggerReaction(face) {
+    if (!face) return;
+    reactionFace = face;
+    reactionUntil = Date.now() + PET_CONFIG.REACTION_MS;
+  }
+
+  function currentFace() {
+    if (reactionFace && Date.now() < reactionUntil) return reactionFace;
+    reactionFace = null;
+    return computeBaselineFace();
+  }
+
+  let lastFace = null;
+  function refreshFaceDisplay() {
+    const face = currentFace();
+    const emoji = FACE_EMOJI[face] || FACE_EMOJI.neutral;
+    if (face !== lastFace) {
+      faceEl.textContent = emoji;
+      faceEl.classList.remove('pulse');
+      void faceEl.offsetWidth; // reflow, so the pulse animation can retrigger
+      faceEl.classList.add('pulse');
+      lastFace = face;
+    }
+    const want = computeWant();
+    if (want) {
+      bubbleEl.textContent = want;
+      bubbleEl.classList.remove('hidden');
+    } else {
+      bubbleEl.classList.add('hidden');
+    }
+
+    if (SHOW_DEBUG_METERS) {
+      moodEl.textContent = `feeling: ${FACE_LABEL[face] || face}`;
+      renderMeters();
+    }
+  }
+
+  /* ---- DEBUG METERS ----
+     Purely a tuning aid: shows the raw numbers behind each
+     condition so you can watch PET_CONFIG changes take effect.
+     Set SHOW_DEBUG_METERS (top of this function) to false, or
+     delete this function and its call site, to hide them. */
+  function renderMeters() {
+    const c = conditions;
+    const rows = [
+      ['hunger', 'Hunger', c.hunger, `${Math.round(c.hunger)}`],
+      ['thirst', 'Thirst', c.thirst, `${Math.round(c.thirst)}`],
+      ['tiredness', 'Tiredness', c.tiredness, `${Math.round(c.tiredness)}`],
+      ['boredom', 'Boredom', c.boredom, `${Math.round(c.boredom)}`],
+      ['health', 'Health', c.health, `${Math.round(c.health)}`],
+    ];
+    let html = rows.map(([cls, label, val, disp]) => `
+      <div class="pet-meter">
+        <div class="pet-meter-label"><span>${label}</span><span>${disp}</span></div>
+        <div class="pet-meter-track"><div class="pet-meter-fill ${cls}" style="width:${clamp(val, 0, 100)}%"></div></div>
+      </div>
+    `).join('');
+    const tempPct = clamp((c.temperature + 100) / 2, 0, 100);
+    const tempColor = c.temperature > 8 ? 'var(--tangerine)' : c.temperature < -8 ? 'var(--sky)' : 'var(--sun)';
+    html += `
+      <div class="pet-meter">
+        <div class="pet-meter-label"><span>Temperature</span><span>${c.temperature > 0 ? '+' : ''}${Math.round(c.temperature)}</span></div>
+        <div class="pet-meter-track"><div class="pet-meter-fill" style="width:${tempPct}%;background:${tempColor}"></div></div>
+      </div>
+      <div class="pet-debug-tag">debug meters - see SHOW_DEBUG_METERS</div>
+    `;
+    metersEl.innerHTML = html;
+  }
+
+  function availableActions() {
+    return PET_ACTIONS.filter(a => a.awake === 'any' || (a.awake === true && !asleep) || (a.awake === false && asleep));
+  }
+
+  function renderActionsTray() {
+    if (openMenuId) {
+      const action = PET_ACTIONS.find(a => a.id === openMenuId);
+      let html = action.options.map(opt => {
+        const isDisabled = opt.enabled && !opt.enabled(conditions, asleep);
+        return `<button class="chip-btn" data-opt="${opt.id}" ${isDisabled ? 'disabled' : ''}>${opt.icon} ${opt.label}</button>`;
+      }).join('');
+      html += `<button class="chip-btn" data-cancel="1">← Back</button>`;
+      actionsEl.innerHTML = html;
+      actionsEl.querySelectorAll('[data-opt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const opt = action.options.find(o => o.id === btn.dataset.opt);
+          runAction(action, opt);
+        });
+      });
+      actionsEl.querySelector('[data-cancel]').addEventListener('click', () => {
+        openMenuId = null;
+        renderActionsTray();
+      });
+      return;
+    }
+
+    const html = availableActions().map(a => {
+      const isDisabled = a.enabled && !a.enabled(conditions, asleep);
+      return `<button class="chip-btn" data-action="${a.id}" ${isDisabled ? 'disabled' : ''}>${a.icon} ${a.label}</button>`;
+    }).join('');
+    actionsEl.innerHTML = html;
+    actionsEl.querySelectorAll('[data-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const action = PET_ACTIONS.find(a => a.id === btn.dataset.action);
+        if (action.enabled && !action.enabled(conditions, asleep)) {
+          showToast(fill(action.disabledMessage || "{name} isn't interested right now.", { name: petName }));
+          return;
+        }
+        if (action.options) {
+          openMenuId = action.id;
+          renderActionsTray();
+        } else {
+          runAction(action, action);
+        }
+      });
+    });
+  }
+
+  function runAction(action, src) {
+    if (src.enabled && !src.enabled(conditions, asleep)) {
+      showToast(fill(src.disabledMessage || "{name} isn't interested right now.", { name: petName }));
+      return;
+    }
+    if (typeof src.setSleep === 'boolean') asleep = src.setSleep;
+    const effects = src.effects || {};
+    Object.keys(effects).forEach(key => {
+      const min = key === 'temperature' ? -100 : 0;
+      const max = 100;
+      conditions[key] = clamp(conditions[key] + effects[key], min, max);
+    });
+    if (src.reaction) triggerReaction(src.reaction);
+    const msg = src.message || action.message;
+    if (msg) showToast(fill(msg, { name: petName }));
+    openMenuId = null;
+    renderActionsTray();
+    refreshFaceDisplay();
+  }
+
+  function updateHealth() {
+    const c = conditions, T = PET_CONFIG.THRESHOLDS;
+    let badCount = 0;
+    if (c.hunger > T.hungryHigh) badCount++;
+    if (c.thirst > T.thirstyHigh) badCount++;
+    if (c.tiredness > T.tiredHigh) badCount++;
+    if (c.boredom > T.boredHigh) badCount++;
+    if (Math.abs(c.temperature) > T.hot) badCount++;
+    if (badCount > 0) {
+      c.health = clamp(c.health - PET_CONFIG.HEALTH_DECAY_PER_TICK * badCount, 0, 100);
+    } else {
+      c.health = clamp(c.health + PET_CONFIG.HEALTH_REGEN_PER_TICK, 0, 100);
+    }
+  }
+
+  function handleAutoSleep() {
+    if (!asleep && conditions.tiredness >= 100) {
+      asleep = true;
+      conditions.health = clamp(conditions.health - 8, 0, 100);
+      conditions.boredom = clamp(conditions.boredom + 10, 0, 100);
+      showToast(fill('{name} collapses from exhaustion and passes out! 😵💤', { name: petName }));
+      renderActionsTray();
+    } else if (asleep && conditions.tiredness <= 0) {
+      asleep = false;
+      triggerReaction('excited');
+      showToast(fill('{name} wakes up feeling refreshed!', { name: petName }));
+      renderActionsTray();
+    }
+  }
+
+  function maybeIdleReaction() {
+    if (asleep) return;
+    if (reactionFace && Date.now() < reactionUntil) return;
+    const face = computeBaselineFace();
+    if (face !== 'happy' && face !== 'neutral') return; // only flourish when nothing's actually wrong
+    if (Math.random() < PET_CONFIG.IDLE_REACTION_CHANCE) {
+      triggerReaction(Math.random() < 0.5 ? 'thinking' : 'silly');
+    }
+  }
+
+  function tick() {
+    const dt = PET_CONFIG.TICK_MS / 1000;
+    if (!asleep) {
+      conditions.hunger = clamp(conditions.hunger + rateOf('hunger') * dt, 0, 100);
+      conditions.thirst = clamp(conditions.thirst + rateOf('thirst') * dt, 0, 100);
+      conditions.tiredness = clamp(conditions.tiredness + rateOf('tiredness') * dt, 0, 100);
+      conditions.boredom = clamp(conditions.boredom + rateOf('boredom') * dt, 0, 100);
+    } else {
+      conditions.hunger = clamp(conditions.hunger + rateOf('hunger') * PET_CONFIG.ASLEEP_RATES.hunger * dt, 0, 100);
+      conditions.thirst = clamp(conditions.thirst + rateOf('thirst') * PET_CONFIG.ASLEEP_RATES.thirst * dt, 0, 100);
+      conditions.tiredness = clamp(conditions.tiredness - (100 / PET_CONFIG.SLEEP_RECOVERY_SECONDS) * dt, 0, 100);
+      conditions.boredom = clamp(conditions.boredom + PET_CONFIG.ASLEEP_RATES.boredom * dt, 0, 100);
+    }
+    if (conditions.temperature > 0) conditions.temperature = clamp(conditions.temperature - PET_CONFIG.TEMP_DRIFT_PER_TICK, 0, 100);
+    else if (conditions.temperature < 0) conditions.temperature = clamp(conditions.temperature + PET_CONFIG.TEMP_DRIFT_PER_TICK, -100, 0);
+
+    updateHealth();
+    handleAutoSleep();
+    maybeIdleReaction();
+    refreshFaceDisplay();
+  }
+
+  renderActionsTray();
+  refreshFaceDisplay();
+  const timer = setInterval(tick, PET_CONFIG.TICK_MS);
+
+  return function cleanup() {
+    clearInterval(timer);
+  };
+}
+
+
+/* =========================================================
+   TUNNEL DASH
+   Lane-runner: items fall from the top of a fixed-width lane
+   grid while the player's token sits near the bottom and steps
+   sideways between lanes. Collect good items for score and
+   power-ups, dodge bad items and hazards, and survive periodic
+   "gate" walls that block all but a couple of lanes and force a
+   fast lane choice. Supports 1-player and a side-by-side
+   2-player mode (WASD vs Arrow keys) where both boards see the
+   exact same sequence of spawns, so it's a fair race.
+
+   HOW TO CUSTOMIZE
+   - TD_CONFIG controls pacing: fall speed and its ramp-up over
+     time, spawn intervals, lane count, lives, power-up
+     durations - all in one place.
+   - TD_ITEMS is the weighted pool of falling items. Each entry
+     is a small data object: an emoji, a spawn weight (bigger =
+     more common), and `effects` (score/lives/powerup deltas).
+     Add a new item type by adding an object to this array.
+   - TD_POWERUPS defines what each power-up does and how long it
+     lasts.
+   - TD_GATE configures the forced-choice wall obstacle
+     (how often it appears, how many lanes it blocks, penalty).
+   ========================================================= */
+function initTunnelDash(container) {
+
+  const TD_CONFIG = {
+    LANES: 5,                    // constant lane count (the "gate" hazard blocks a subset of these, it never changes the count)
+    BOARD_H: 460,                // logical canvas height, px
+    CELL_1P: 70,                 // lane width in single-player mode, px
+    CELL_2P: 46,                 // lane width per board in 2-player mode (so both fit side by side), px
+    PLAYER_MARGIN_BOTTOM: 46,    // how far the player sits above the bottom edge, px
+
+    BASE_FALL_SPEED: 130,        // px/sec, at the very start of a run
+    MAX_FALL_SPEED: 430,         // px/sec cap
+    SPEED_RAMP_PER_SEC: 4.2,     // how many px/sec of extra fall speed is added per second survived
+
+    ITEM_SPAWN_BASE: 0.85,       // seconds between item spawns at the start
+    ITEM_SPAWN_MIN: 0.32,        // fastest the item spawn interval can ramp down to
+    ITEM_SPAWN_RAMP: 0.01,       // seconds shaved off the interval per second survived
+
+    GATE_SPAWN_BASE: 6.5,        // seconds between gate walls at the start
+    GATE_SPAWN_MIN: 3.4,         // fastest gates can start ramping down to
+    GATE_SPAWN_RAMP: 0.045,      // seconds shaved off the gate interval per second survived
+    GATE_MIN_GAPS: 1,            // fewest open lanes a gate leaves
+    GATE_MAX_GAPS: 3,            // most open lanes a gate leaves
+    GATE_LIVES_COST: 1,
+
+    START_LIVES: 3,
+    MAX_LIVES: 5,
+
+    SCORE_PER_SEC: 6,            // passive score for simply surviving/moving forward (this is the "distance" component)
+
+    COLLISION_BAND_RATIO: 0.55,  // how tall the hit-test window around the player's row is, as a fraction of one cell - matches the item's visual size so hits/misses look fair
+
+    MOVE_COOLDOWN: 0.08,         // seconds between lane-changes normally (a tiny debounce, not really noticeable)
+    MOVE_COOLDOWN_FAST: 0.02,    // while "Quick Step" is active - lets you double-tap through two lanes almost instantly
+    MOVE_COOLDOWN_SLOW: 0.42,    // while "Slowed" is active - lane changes feel sluggish
+  };
+
+  // Power-ups: multiple different types can be active at once;
+  // grabbing the same type again just refreshes its timer. An
+  // `opposes` id means picking this one up immediately cancels
+  // whatever time is left on the opposing power-up before its
+  // own timer starts (Quick Step vs Slowed can't both run at once).
+  // `color` is used for this power-up's drain-meter fill.
+  const TD_POWERUPS = {
+    doublePoints: { icon: '🍀', label: '2x Points', duration: 8, color: '#3ddc97' },
+    speedBoost: { icon: '⚡', label: 'Quick Step', duration: 8, color: '#ffc93c', opposes: 'slowed' },
+    immune: { icon: '🛡️', label: 'Immune', duration: 6, color: '#ff6b6a' },
+    slowed: { icon: '❄️', label: 'Slowed', duration: 7, color: '#4fc3f7', opposes: 'speedBoost' },
+    reversed: { icon: '↔️', label: 'Reversed', duration: 7, color: '#ff9f4a' },
+  };
+
+  /* =========================================================
+     TD_ITEMS - the weighted pool of falling (single-lane) items.
+       kind      'good' | 'bad' | 'hazard' | 'attack'
+                 (hazard = costs lives; attack = 2P-only, targets
+                 the OTHER player's board instead of your own)
+       weight    relative spawn frequency
+       effects   { score, lives, powerup, spawnBomb } - any subset.
+                 Positive score is doubled by the doublePoints
+                 power-up; negative score/lives (and bad power-ups
+                 like slowed/reversed) are ignored entirely while
+                 the immune power-up is active.
+       overflowScore  for lives-granting items: score awarded
+                 instead, if the player is already at MAX_LIVES
+     ========================================================= */
+  const TD_ITEMS = [
+    { id: 'gem', icon: '💎', kind: 'good', weight: 28, effects: { score: 10 } },
+    { id: 'star', icon: '⭐', kind: 'good', weight: 12, effects: { score: 25 } },
+    { id: 'clover', icon: '🍀', kind: 'good', weight: 7, effects: { score: 5, powerup: 'doublePoints' } },
+    { id: 'bolt', icon: '⚡', kind: 'good', weight: 7, effects: { score: 5, powerup: 'speedBoost' } },
+    { id: 'shield', icon: '🛡️', kind: 'good', weight: 7, effects: { score: 5, powerup: 'immune' } },
+    { id: 'heart', icon: '❤️', kind: 'good', weight: 3, effects: { lives: 1 }, overflowScore: 50 },
+    { id: 'slime', icon: '🟢', kind: 'bad', weight: 16, effects: { score: -15 } },
+    { id: 'trash', icon: '🗑️', kind: 'bad', weight: 14, effects: { score: -10 } },
+    { id: 'snowflake', icon: '❄️', kind: 'bad', weight: 9, effects: { powerup: 'slowed' } },
+    { id: 'reverse', icon: '↔️', kind: 'bad', weight: 8, effects: { powerup: 'reversed' } },
+    { id: 'pit', icon: '🕳️', kind: 'hazard', weight: 9, effects: { lives: -1 } },
+    { id: 'bomb', icon: '💣', kind: 'hazard', weight: 5, effects: { lives: -1, score: -10 } },
+  ];
+
+  // Attack items: only added to the spawn pool in 2-player mode.
+  // Picking one up doesn't affect your own board - it fires the
+  // effect at the OTHER player's board instead. Drawn as plain
+  // (colorable) glyphs tinted purple, rather than color emoji,
+  // so they read as distinct "attack" items at a glance.
+  const TD_ATTACK_ITEMS = [
+    { id: 'atkStar', glyph: '★', glyphColor: '#b673f5', kind: 'attack', weight: 6, effects: { score: -20 }, label: 'a purple star' },
+    { id: 'atkTriangle', glyph: '▲', glyphColor: '#b673f5', kind: 'attack', weight: 5, effects: { powerup: 'reversed' }, label: 'a purple triangle' },
+    { id: 'atkHexagon', glyph: '⬢', glyphColor: '#b673f5', kind: 'attack', weight: 5, effects: { powerup: 'slowed' }, label: 'a purple hexagon' },
+    { id: 'atkCircle', glyph: '●', glyphColor: '#b673f5', kind: 'attack', weight: 5, effects: { spawnBomb: true }, label: 'a purple circle' },
+  ];
+
+  // ---- deterministic RNG so both boards in 2P mode get an
+  // identical spawn sequence (a fair race) ----
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function pickItem(rng, pool, totalWeight) {
+    let r = rng() * totalWeight;
+    for (const item of pool) {
+      r -= item.weight;
+      if (r <= 0) return item;
+    }
+    return pool[pool.length - 1];
+  }
+
+  function fallSpeedAt(elapsed) {
+    return clamp(TD_CONFIG.BASE_FALL_SPEED + TD_CONFIG.SPEED_RAMP_PER_SEC * elapsed, TD_CONFIG.BASE_FALL_SPEED, TD_CONFIG.MAX_FALL_SPEED);
+  }
+  function itemIntervalAt(elapsed) {
+    return clamp(TD_CONFIG.ITEM_SPAWN_BASE - TD_CONFIG.ITEM_SPAWN_RAMP * elapsed, TD_CONFIG.ITEM_SPAWN_MIN, TD_CONFIG.ITEM_SPAWN_BASE);
+  }
+  function gateIntervalAt(elapsed) {
+    return clamp(TD_CONFIG.GATE_SPAWN_BASE - TD_CONFIG.GATE_SPAWN_RAMP * elapsed, TD_CONFIG.GATE_SPAWN_MIN, TD_CONFIG.GATE_SPAWN_BASE);
+  }
+
+  // ---- UI scaffold ----
+  let mode = '1p'; // '1p' | '2p'
+  let running = false;
+  let rafId = null, lastTime = null;
+  let boards = [];
+  let spawner = null;
+
+  const wrap = document.createElement('div');
+
+  const modeRow = document.createElement('div');
+  modeRow.className = 'chip-toggle';
+  const onePBtn = makeChip('1 Player', () => setMode('1p'));
+  const twoPBtn = makeChip('2 Player', () => setMode('2p'));
+  onePBtn.classList.add('active');
+  modeRow.appendChild(onePBtn);
+  modeRow.appendChild(twoPBtn);
+  wrap.appendChild(modeRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const hint = document.createElement('div');
+  hint.className = 'td-hint';
+
+  const boardsWrap = document.createElement('div');
+  boardsWrap.className = 'td-boards';
+
+  const finalPanel = document.createElement('div');
+  finalPanel.className = 'td-final';
+
+  const startBtn = document.createElement('button');
+  startBtn.className = 'primary-btn';
+  startBtn.textContent = 'Start Run';
+  startBtn.addEventListener('click', startMatch);
+
+  panel.appendChild(hint);
+  panel.appendChild(boardsWrap);
+  panel.appendChild(finalPanel);
+  panel.appendChild(startBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setMode(m) {
+    if (running) return; // don't let mode change mid-run
+    mode = m;
+    onePBtn.classList.toggle('active', m === '1p');
+    twoPBtn.classList.toggle('active', m === '2p');
+    updateHint();
+    buildBoards();
+  }
+
+  function updateHint() {
+    hint.textContent = mode === '1p'
+      ? 'Move: ← / → (or A / D)  •  dodge the walls, grab the good stuff'
+      : 'P1: A / D  •  P2: ← / →  •  same items on both boards - see who lasts longer!';
+  }
+
+  /* ---------------------------------------------------------
+     Board = one player's playing area (canvas + HUD + state).
+     Both boards receive identical spawn events from the shared
+     `spawner`, but track collection/lives/score independently.
+     --------------------------------------------------------- */
+  function createBoard(playerLabel, colorClass) {
+    const cell = mode === '1p' ? TD_CONFIG.CELL_1P : TD_CONFIG.CELL_2P;
+    const w = cell * TD_CONFIG.LANES;
+    const h = TD_CONFIG.BOARD_H;
+
+    const col = document.createElement('div');
+    col.className = 'td-board-col';
+
+    const hud = document.createElement('div');
+    hud.className = 'td-hud';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'td-hud-name ' + colorClass;
+    nameEl.textContent = playerLabel;
+    const livesEl = document.createElement('div');
+    livesEl.className = 'td-lives';
+    hud.appendChild(nameEl);
+    hud.appendChild(livesEl);
+
+    const scoreEl = document.createElement('div');
+    scoreEl.className = 'td-score';
+
+    const powerupsEl = document.createElement('div');
+    powerupsEl.className = 'td-powerups';
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'td-canvas';
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    col.appendChild(hud);
+    col.appendChild(canvas);
+    col.appendChild(scoreEl);
+    col.appendChild(powerupsEl);
+    boardsWrap.appendChild(col);
+
+    const board = {
+      label: playerLabel, colorClass, cell, w, h, canvas, ctx, scoreEl, livesEl, powerupsEl,
+      lane: Math.floor(TD_CONFIG.LANES / 2),
+      lives: TD_CONFIG.START_LIVES,
+      score: 0,
+      time: 0,        // this board's own elapsed alive-time, drives power-up countdowns
+      alive: true,
+      items: [],       // { lane, y, item, resolved }
+      gates: [],       // { y, blocked: [bool,...] }
+      powerups: {},    // id -> expiresAt (board.time)
+      flashUntil: 0,   // brief red flash on damage
+      nextMoveAt: 0,   // board.time before which a new lane-change is ignored (movement cooldown)
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!board.alive) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (w / rect.width);
+      shiftLane(board, x < w / 2 ? -1 : 1);
+    });
+
+    return board;
+  }
+
+  function buildBoards() {
+    boardsWrap.innerHTML = '';
+    boards = mode === '1p'
+      ? [createBoard('You', 'p1')]
+      : [createBoard('Player 1', 'p1'), createBoard('Player 2', 'p2')];
+    finalPanel.textContent = '';
+    boards.forEach(renderHud);
+    boards.forEach(b => draw(b));
+  }
+  buildBoards();
+  updateHint();
+
+  function shiftLane(board, dir) {
+    if (!board.alive || !running) return;
+    if (board.time < board.nextMoveAt) return; // still cooling down from the last lane-change
+    const actualDir = hasPowerup(board, 'reversed') ? -dir : dir;
+    board.lane = clamp(board.lane + actualDir, 0, TD_CONFIG.LANES - 1);
+    const cooldown = hasPowerup(board, 'speedBoost') ? TD_CONFIG.MOVE_COOLDOWN_FAST
+      : hasPowerup(board, 'slowed') ? TD_CONFIG.MOVE_COOLDOWN_SLOW
+      : TD_CONFIG.MOVE_COOLDOWN;
+    board.nextMoveAt = board.time + cooldown;
+  }
+
+  function keyDown(e) {
+    const map1p = { ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1 };
+    const mapP1 = { KeyA: -1, KeyD: 1 };
+    const mapP2 = { ArrowLeft: -1, ArrowRight: 1 };
+    if (!(e.code in map1p)) return;
+    e.preventDefault();
+    if (e.repeat) return; // discrete lane steps only - hold doesn't auto-slide
+    if (mode === '1p') {
+      shiftLane(boards[0], map1p[e.code]);
+    } else {
+      if (e.code in mapP1) shiftLane(boards[0], mapP1[e.code]);
+      if (e.code in mapP2) shiftLane(boards[1], mapP2[e.code]);
+    }
+  }
+  window.addEventListener('keydown', keyDown);
+
+  function activatePowerup(board, id) {
+    const def = TD_POWERUPS[id];
+    if (def.opposes && board.powerups[def.opposes] !== undefined) {
+      delete board.powerups[def.opposes]; // opposing buffs cancel each other before the new one applies
+    }
+    board.powerups[id] = board.time + def.duration;
+  }
+  function hasPowerup(board, id) {
+    return board.powerups[id] !== undefined && board.powerups[id] > board.time;
+  }
+
+  // Applies a plain {score, lives, powerup} effects object to a board.
+  // `isBad` gates whether the immune power-up blocks it and whether
+  // the red damage-flash fires. Shared by normal item pickups AND by
+  // attack items landing on the opponent's board.
+  function applyEffects(board, effects, isBad, overflowScore) {
+    const immune = hasPowerup(board, 'immune');
+    if (isBad && immune) return; // shielded - bounces off, no penalty
+
+    if (effects.lives) {
+      if (effects.lives > 0 && board.lives + effects.lives > TD_CONFIG.MAX_LIVES) {
+        board.score += (overflowScore || 0);
+      } else {
+        board.lives = clamp(board.lives + effects.lives, 0, TD_CONFIG.MAX_LIVES);
+      }
+    }
+    if (effects.score) {
+      const mult = effects.score > 0 && hasPowerup(board, 'doublePoints') ? 2 : 1;
+      board.score += effects.score * mult;
+    }
+    if (effects.powerup) activatePowerup(board, effects.powerup);
+
+    if (board.lives <= 0) {
+      board.lives = 0;
+      board.alive = false;
+    }
+    if (isBad) board.flashUntil = board.time + 0.18;
+  }
+
+  // Resolves a falling item reaching the player's row: normal items
+  // apply to your own board; attack items (2P only) apply to the
+  // OTHER board instead, and a thrown bomb seeds a real falling
+  // hazard on the opponent's board rather than an instant effect.
+  function resolveItemHit(board, item) {
+    if (item.kind === 'attack') {
+      const other = boards.find(b => b !== board);
+      if (!other || !other.alive) return;
+      if (item.effects.spawnBomb) {
+        const bombType = TD_ITEMS.find(i => i.id === 'bomb');
+        other.items.push({ lane: other.lane, y: -other.cell, item: bombType, resolved: false });
+      }
+      const rest = { ...item.effects };
+      delete rest.spawnBomb;
+      if (Object.keys(rest).length) applyEffects(other, rest, true, item.overflowScore);
+    } else {
+      applyEffects(board, item.effects || {}, item.kind === 'bad' || item.kind === 'hazard', item.overflowScore);
+    }
+  }
+
+  function applyGateHit(board) {
+    if (hasPowerup(board, 'immune')) return;
+    board.lives = clamp(board.lives - TD_CONFIG.GATE_LIVES_COST, 0, TD_CONFIG.MAX_LIVES);
+    board.flashUntil = board.time + 0.18;
+    if (board.lives <= 0) { board.lives = 0; board.alive = false; }
+  }
+
+  function updateBoard(board, dt, speed) {
+    board.time += dt;
+    if (!board.alive) return;
+
+    board.score += TD_CONFIG.SCORE_PER_SEC * dt * (hasPowerup(board, 'doublePoints') ? 2 : 1);
+
+    const playerY = board.h - TD_CONFIG.PLAYER_MARGIN_BOTTOM;
+    const band = board.cell * TD_CONFIG.COLLISION_BAND_RATIO;
+
+    for (let i = board.items.length - 1; i >= 0; i--) {
+      const it = board.items[i];
+      it.y += speed * dt;
+      if (!it.resolved) {
+        if (it.y >= playerY - band && it.y <= playerY + band) {
+          // inside the hit window: only counts if the player is actually in this lane right now
+          if (it.lane === board.lane) {
+            it.resolved = true;
+            resolveItemHit(board, it.item);
+            board.items.splice(i, 1);
+            continue;
+          }
+        } else if (it.y > playerY + band) {
+          // fully passed the player's row without ever matching lanes - safely missed,
+          // and locked in as resolved so a later lane-change can't retroactively trigger it
+          it.resolved = true;
+          board.items.splice(i, 1);
+          continue;
+        }
+      }
+      if (it.y - board.cell > board.h) board.items.splice(i, 1);
+    }
+
+    for (let i = board.gates.length - 1; i >= 0; i--) {
+      const g = board.gates[i];
+      g.y += speed * dt;
+      if (!g.resolved && g.y >= playerY) {
+        g.resolved = true;
+        if (g.blocked[board.lane]) applyGateHit(board);
+      }
+      if (g.y - board.cell > board.h) board.gates.splice(i, 1);
+    }
+  }
+
+  function renderHud(board) {
+    board.livesEl.textContent = '❤️'.repeat(board.lives) + '🖤'.repeat(TD_CONFIG.MAX_LIVES - board.lives);
+    board.scoreEl.textContent = `Score: ${Math.floor(board.score)}`;
+    const active = Object.keys(TD_POWERUPS).filter(id => hasPowerup(board, id));
+    board.powerupsEl.innerHTML = active.map(id => {
+      const p = TD_POWERUPS[id];
+      const left = Math.max(0, board.powerups[id] - board.time);
+      const pct = clamp((left / p.duration) * 100, 0, 100);
+      return `<span class="td-powerup-badge" title="${p.label}">${p.icon}<span class="td-powerup-meter"><span class="td-powerup-fill" style="width:${pct}%;background:${p.color}"></span></span></span>`;
+    }).join('');
+  }
+
+  function draw(board) {
+    const { ctx, w, h, cell } = board;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#191540';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(199, 195, 230, 0.14)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < TD_CONFIG.LANES; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * cell, 0);
+      ctx.lineTo(i * cell, h);
+      ctx.stroke();
+    }
+
+    const fontSize = Math.floor(cell * 0.58);
+    ctx.font = `${fontSize}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    board.items.forEach(it => {
+      // attack items are plain (non-emoji) glyphs so fillStyle actually tints them purple;
+      // regular items are full-color emoji, where fillStyle is ignored by the renderer
+      ctx.fillStyle = it.item.glyphColor || '#fdfbf7';
+      ctx.fillText(it.item.glyph || it.item.icon, it.lane * cell + cell / 2, it.y);
+    });
+
+    board.gates.forEach(g => {
+      for (let lane = 0; lane < TD_CONFIG.LANES; lane++) {
+        if (g.blocked[lane]) {
+          ctx.fillStyle = 'rgba(255, 107, 106, 0.85)';
+          ctx.fillRect(lane * cell + 2, g.y - cell * 0.4, cell - 4, cell * 0.8);
+          ctx.strokeStyle = 'rgba(23,21,51,0.5)';
+          ctx.strokeRect(lane * cell + 2, g.y - cell * 0.4, cell - 4, cell * 0.8);
+        }
+      }
+    });
+
+    // player token
+    const playerY = h - TD_CONFIG.PLAYER_MARGIN_BOTTOM;
+    const px = board.lane * cell + cell / 2;
+    const size = cell * 0.36;
+
+    if (hasPowerup(board, 'immune')) {
+      const pulse = 1.35 + 0.15 * Math.sin(board.time * 6);
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 70, 80, 0.9)';
+      ctx.shadowBlur = cell * 0.5;
+      ctx.beginPath();
+      ctx.arc(px, playerY, size * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 70, 80, 0.30)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // canvas fillStyle can't read CSS custom properties, so these are hard-coded to match --sky / --coral
+    ctx.fillStyle = board.colorClass === 'p2' ? '#ff6b6a' : '#4fc3f7';
+    ctx.beginPath();
+    ctx.moveTo(px, playerY - size);
+    ctx.lineTo(px - size, playerY + size);
+    ctx.lineTo(px + size, playerY + size);
+    ctx.closePath();
+    ctx.fill();
+
+    if (board.time < board.flashUntil) {
+      ctx.fillStyle = 'rgba(255, 107, 106, 0.28)';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (!board.alive) {
+      ctx.fillStyle = 'rgba(23, 21, 51, 0.78)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fdfbf7';
+      ctx.font = "bold 20px 'Baloo 2', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Game Over', w / 2, h / 2 - 14);
+      ctx.font = "bold 15px 'Nunito', sans-serif";
+      ctx.fillText(`Score: ${Math.floor(board.score)}`, w / 2, h / 2 + 14);
+    }
+  }
+
+  function startMatch() {
+    buildBoards();
+    running = true;
+    startBtn.textContent = 'Restart';
+    finalPanel.textContent = '';
+    const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    const pool = mode === '2p' ? TD_ITEMS.concat(TD_ATTACK_ITEMS) : TD_ITEMS;
+    spawner = {
+      rng: mulberry32(seed),
+      elapsed: 0,
+      itemTimer: TD_CONFIG.ITEM_SPAWN_BASE,
+      gateTimer: TD_CONFIG.GATE_SPAWN_BASE,
+      pool,
+      totalWeight: pool.reduce((s, i) => s + i.weight, 0),
+    };
+    if (rafId) cancelAnimationFrame(rafId);
+    lastTime = null;
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function loop(t) {
+    if (lastTime === null) lastTime = t;
+    let dt = (t - lastTime) / 1000;
+    dt = Math.min(dt, 0.05);
+    lastTime = t;
+
+    if (running) step(dt);
+    boards.forEach(draw);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function step(dt) {
+    spawner.elapsed += dt;
+    const speed = fallSpeedAt(spawner.elapsed);
+
+    spawner.itemTimer -= dt;
+    if (spawner.itemTimer <= 0) {
+      spawner.itemTimer += itemIntervalAt(spawner.elapsed);
+      const lane = Math.floor(spawner.rng() * TD_CONFIG.LANES);
+      const item = pickItem(spawner.rng, spawner.pool, spawner.totalWeight);
+      boards.forEach(b => { if (b.alive) b.items.push({ lane, y: -b.cell, item, resolved: false }); });
+    }
+
+    spawner.gateTimer -= dt;
+    if (spawner.gateTimer <= 0) {
+      spawner.gateTimer += gateIntervalAt(spawner.elapsed);
+      const gaps = TD_CONFIG.GATE_MIN_GAPS + Math.floor(spawner.rng() * (TD_CONFIG.GATE_MAX_GAPS - TD_CONFIG.GATE_MIN_GAPS + 1));
+      const laneOrder = [...Array(TD_CONFIG.LANES).keys()];
+      for (let i = laneOrder.length - 1; i > 0; i--) {
+        const j = Math.floor(spawner.rng() * (i + 1));
+        [laneOrder[i], laneOrder[j]] = [laneOrder[j], laneOrder[i]];
+      }
+      const openLanes = new Set(laneOrder.slice(0, gaps));
+      const blocked = Array.from({ length: TD_CONFIG.LANES }, (_, lane) => !openLanes.has(lane));
+      boards.forEach(b => { if (b.alive) b.gates.push({ y: -b.cell, blocked: blocked.slice(), resolved: false }); });
+    }
+
+    boards.forEach(b => updateBoard(b, dt, speed));
+    boards.forEach(renderHud);
+
+    if (running && boards.every(b => !b.alive)) {
+      running = false;
+      if (boards.length === 1) {
+        finalPanel.textContent = `Final score: ${Math.floor(boards[0].score)}`;
+      } else {
+        const [a, b] = boards;
+        const diff = Math.abs(a.score - b.score);
+        if (diff < 1) {
+          finalPanel.textContent = `It's a tie! ${Math.floor(a.score)} - ${Math.floor(b.score)}`;
+        } else {
+          const winner = a.score > b.score ? a : b;
+          finalPanel.textContent = `${winner.label} wins! ${Math.floor(a.score)} - ${Math.floor(b.score)}`;
+        }
+      }
+    }
+  }
+
+  return function cleanup() {
+    if (rafId) cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', keyDown);
+  };
+}
+
+
+/* =========================================================
+   CAB RUSH
+   A horizontal-lane taxi game. Lanes stack top-to-bottom like
+   highway lanes; up/down changes lane, left/right nudges your
+   target speed. The world is simulated with real "world
+   position" numbers - the taxi's position advances by its own
+   speed, every other vehicle's position advances by its speed,
+   and everything is drawn relative to the taxi (which sits a
+   bit left of center on screen, so you can see traffic behind
+   you as well as ahead). Drive to the building shown above the
+   top lane, stop near it in the top lane to drop off, get paid
+   by distance, then immediately pick up a new fare. Avoid
+   crashes, don't run red lights, don't speed too far past the
+   limit - if a cop catches you, you get a warning first time,
+   fines after that (steeper the faster you were going), and a
+   handful of violations (or an unpayable fine) ends your shift.
+
+   HOW TO CUSTOMIZE
+   - CR_CONFIG has every tunable number in one place: pacing,
+     fares, fines, spawn rates, thresholds.
+   - CR_VEHICLE_TYPES is the data-driven pool of traffic - add a
+     new vehicle by adding one object (emoji + top speed + how
+     common it is).
+   - CR_BUILDINGS / CR_SPEED_LIMITS are simple arrays you can
+     extend directly.
+   ========================================================= */
+function initCabRush(container) {
+
+  const CR_CONFIG = {
+    LANES: 4,                 // 0 = top lane (next to the buildings), LANES-1 = bottom/shoulder lane
+    CELL_H: 66,                // px height of one lane row
+    BUILDING_ROW_H: 54,        // px height of the strip above the road where buildings/signs/lights sit
+    CANVAS_W: 640,
+    TAXI_SCREEN_X_RATIO: 0.66, // taxi's fixed horizontal screen position, as a fraction of canvas width (right of center - the road ahead scrolls in from the left, more room there than behind)
+
+    // World distance <-> pixels/speed conversion. These aren't
+    // real-world physics, just tuned for a fun pace - change
+    // SPEED_TO_UNITS_PER_SEC to make the whole game feel faster
+    // or slower without touching any other logic.
+    PX_PER_UNIT: 2.15,
+    SPEED_TO_UNITS_PER_SEC: 0.5,
+
+    SPEED_STEP: 5,             // km/h nudged per left/right press
+    MIN_SPEED: 0,
+    MAX_SPEED: 140,
+    TAXI_ACCEL: 24,            // km/h per second toward target speed
+    TAXI_DECEL: 38,
+    LANE_EASE_MS: 170,         // visual-only smoothing for lane changes (taxi and traffic both)
+
+    TRIP_MIN_DIST: 380,
+    TRIP_MAX_DIST: 1300,
+    BASE_FARE: 3,
+    RATE_PER_UNIT: 0.022,
+    DROPOFF_ZONE_BEHIND: 60,      // can stop up to this far before the building with zero penalty
+    OVERSHOOT_PENALTY_RANGE: 220, // fare decays to MIN_PAY_FACTOR over this many units of overshoot
+    MIN_PAY_FACTOR: 0.15,
+    DROPOFF_ZONE_AHEAD_MAX: 320,  // past this, the trip is simply missed (no fare)
+    STOP_SPEED_THRESHOLD: 6,      // km/h - "stopped enough" to count as a valid drop-off
+
+    START_MONEY: 60,
+
+    VEHICLE_SPAWN_BASE: 1.15,
+    VEHICLE_SPAWN_MIN: 0.85,       // was 0.6 - the floor was too aggressive and, with no cap on vehicle count, drove long-session gridlock
+    VEHICLE_SPAWN_RAMP: 0.0015,    // was 0.003 - ramps to the floor over ~4.5 minutes instead of ~3, a gentler curve
+    MAX_TRAFFIC: 16,               // hard cap on vehicles alive at once - spawning pauses above this regardless of the timer, so density can't run away over a long session
+    SPAWN_AHEAD_DIST: 560,
+    SPAWN_BEHIND_DIST: 420,
+    SPAWN_BEHIND_CHANCE: 0.3,      // some traffic spawns behind you and catches up/passes, per the brief
+    SAFE_FOLLOW_DIST: 46,          // desired following gap
+    LOOKAHEAD_DIST: 100,           // how far ahead a vehicle "looks" for someone to avoid
+    NPC_ACCEL: 15,
+    NPC_DECEL: 28,
+    OVERTAKE_CHECK_INTERVAL: 1.1,  // was 1.6 - blocked vehicles reconsider lane changes more often, so jams clear faster
+    OVERTAKE_CLEARANCE: 48,        // was 55 - a slightly smaller required gap makes it easier to find room to merge into
+
+    POTHOLE_SPAWN_MIN: 6,
+    POTHOLE_SPAWN_MAX: 14,
+    POTHOLE_LOSS_MIN: 5,
+    POTHOLE_LOSS_MAX: 16,
+
+    SPEED_LIMIT_OPTIONS: [50, 60, 70, 80, 90, 100, 110, 120],
+    SPEED_LIMIT_SIGN_MIN: 700,
+    SPEED_LIMIT_SIGN_MAX: 1300,
+
+    INTERSECTION_MIN_GAP: 550,
+    INTERSECTION_MAX_GAP: 1050,
+    LIGHT_GREEN_S: 5,
+    LIGHT_YELLOW_S: 1.4,
+    LIGHT_RED_S: 4,
+    LIGHT_STOP_DIST: 170,   // how far ahead of a red light traffic starts braking to stop at the line
+
+    SPEEDING_TRIGGER_MIN_OVER: 5,   // a fresh speeding pursuit triggers somewhere between limit+5...
+    SPEEDING_TRIGGER_MAX_OVER: 20,  // ...and limit+20, re-rolled after every resolved pursuit
+    SPEEDING_FORCED_FINE_OVER: 15,  // caught >=15 over the limit always fines, even on your first stop
+
+    COP_MAX_SPEED: 155,
+    COP_CHASE_BONUS: 20,     // km/h a chasing cop targets above the taxi's current speed when it's behind
+    COP_SPAWN_BEHIND_DIST: 170,
+    CATCH_DISTANCE: 16,
+    GIVE_UP_DISTANCE: 260,   // gap needed to start losing the cop
+    GIVE_UP_TIME: 4,         // ...sustained for this many seconds
+
+    SUSPENSION_STRIKE_COUNT: 5,   // this many total stops = license suspended (game over)
+    COP_COOLDOWN_S: 5,             // grace period after a pursuit resolves before another cop can spawn - stops back-to-back pursuits chaining together
+    SPEED_SIGN_GRACE_S: 5,         // grace period after a speed-limit change before a new speeding pursuit can start - crossing into a lower limit at speed shouldn't be an instant, unreactable bust
+    BASE_REDLIGHT_FINE: 70,
+    BASE_SPEEDING_FINE: 45,
+    FINE_ESCALATION_PER_STRIKE: 0.22,
+    SPEEDING_FINE_PER_KMH_OVER: 2.5,
+
+    COLLISION_DISTANCE: 15,     // world-units of overlap that counts as a crash
+    CLEANUP_BEHIND_DIST: 500,   // entities this far behind the taxi are pruned
+    CLEANUP_AHEAD_DIST: 700,    // ...and this far ahead too (mostly hygiene for anything that rockets off into the distance)
+  };
+
+  /* =========================================================
+     CR_VEHICLE_TYPES - the weighted pool of ordinary traffic.
+     Add a new vehicle type by adding one object here.
+       icon      emoji shown on the road
+       maxSpeed  km/h this vehicle will never exceed, regardless
+                 of the speed limit
+       weight    relative spawn frequency
+     ========================================================= */
+  const CR_VEHICLE_TYPES = [
+    { id: 'sedan', icon: '🚗', maxSpeed: 120, weight: 30 },
+    { id: 'suv', icon: '🚙', maxSpeed: 112, weight: 20 },
+    { id: 'pickup', icon: '🛻', maxSpeed: 108, weight: 12 },
+    { id: 'van', icon: '🚐', maxSpeed: 96, weight: 12 },
+    { id: 'truck', icon: '🚚', maxSpeed: 88, weight: 10 },
+    { id: 'bus', icon: '🚌', maxSpeed: 82, weight: 8 },
+    { id: 'motorcycle', icon: '🏍️', maxSpeed: 140, weight: 8 },
+  ];
+  const CR_VEHICLE_TOTAL_WEIGHT = CR_VEHICLE_TYPES.reduce((s, v) => s + v.weight, 0);
+  const CR_COP_TYPE = { id: 'cop', icon: '🚓', maxSpeed: CR_CONFIG.COP_MAX_SPEED };
+
+  const CR_BUILDINGS = ['🏢', '🏬', '🏦', '🏨', '🏥', '🏫', '🏠', '🏭', '⛪', '🏛️'];
+  const CR_HAZARDS = [{ id: 'pothole', icon: '🕳️' }];
+
+  // ---- helpers ----
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const randInt = (min, max) => Math.floor(rand(min, max + 1));
+  const kmhToUnitsPerSec = (kmh) => kmh * CR_CONFIG.SPEED_TO_UNITS_PER_SEC;
+
+  function pickVehicleType() {
+    let r = Math.random() * CR_VEHICLE_TOTAL_WEIGHT;
+    for (const v of CR_VEHICLE_TYPES) {
+      r -= v.weight;
+      if (r <= 0) return v;
+    }
+    return CR_VEHICLE_TYPES[CR_VEHICLE_TYPES.length - 1];
+  }
+
+  // ---- DOM scaffold ----
+  const wrap = document.createElement('div');
+  wrap.className = 'game-panel';
+
+  const hud = document.createElement('div');
+  hud.className = 'cr-hud';
+  function makeStat(label) {
+    const el = document.createElement('div');
+    el.className = 'cr-hud-stat';
+    el.innerHTML = `<span class="cr-hud-label">${label}</span><span class="cr-hud-value">-</span>`;
+    hud.appendChild(el);
+    return el.querySelector('.cr-hud-value');
+  }
+  const moneyVal = makeStat('Fare $');
+  const speedVal = makeStat('Speed');
+  const limitVal = makeStat('Limit');
+  const tripVal = makeStat('To Fare');
+  const strikesVal = makeStat('Strikes');
+
+  const canvasWrap = document.createElement('div');
+  canvasWrap.className = 'cr-canvas-wrap';
+  const canvas = document.createElement('canvas');
+  canvas.className = 'cr-canvas';
+  const H = CR_CONFIG.BUILDING_ROW_H + CR_CONFIG.LANES * CR_CONFIG.CELL_H + 16;
+  canvas.width = CR_CONFIG.CANVAS_W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'cr-overlay hidden';
+  overlay.innerHTML = `
+    <div class="cr-overlay-title" id="crOverlayTitle"></div>
+    <div class="cr-overlay-body" id="crOverlayBody"></div>
+    <button class="primary-btn" id="crOverlayBtn">Continue</button>
+  `;
+
+  canvasWrap.appendChild(canvas);
+  canvasWrap.appendChild(overlay);
+
+  const hint = document.createElement('div');
+  hint.className = 'cr-hint';
+  hint.textContent = 'Move: ↑ / ↓ (or W / S)  •  Speed: ← / →  •  stop in the top lane near the building to drop off';
+
+  const startBtn = document.createElement('button');
+  startBtn.className = 'primary-btn';
+  startBtn.textContent = 'Start Shift';
+
+  wrap.appendChild(hint);
+  wrap.appendChild(canvasWrap);
+  wrap.appendChild(hud);
+  wrap.appendChild(startBtn);
+  container.appendChild(wrap);
+
+  const overlayTitle = overlay.querySelector('#crOverlayTitle');
+  const overlayBody = overlay.querySelector('#crOverlayBody');
+  const overlayBtn = overlay.querySelector('#crOverlayBtn');
+
+  // ---- game state ----
+  let running = false;
+  let paused = false;
+  let rafId = null, lastTime = null;
+  let state = null;
+
+  function freshState() {
+    return {
+      time: 0,
+      money: CR_CONFIG.START_MONEY,
+      strikes: 0,
+      taxi: {
+        worldPos: 0,
+        lane: Math.min(1, CR_CONFIG.LANES - 1),
+        displayLane: Math.min(1, CR_CONFIG.LANES - 1),
+        laneChangedAt: -1,
+        speed: 50,
+        targetSpeed: 50,
+        nextLaneMoveAt: 0,
+      },
+      traffic: [],
+      cop: null,
+      potholes: [],
+      speedSigns: [],
+      intersections: [],
+      building: null,
+      speedLimit: 60,
+      speedingTriggerAt: 75,
+      copCooldownUntil: 0,
+      spawnTimer: CR_CONFIG.VEHICLE_SPAWN_BASE,
+      potholeTimer: rand(CR_CONFIG.POTHOLE_SPAWN_MIN, CR_CONFIG.POTHOLE_SPAWN_MAX),
+      distSinceLimitSign: 0,
+      nextLimitSignAt: rand(CR_CONFIG.SPEED_LIMIT_SIGN_MIN, CR_CONFIG.SPEED_LIMIT_SIGN_MAX),
+      distSinceIntersection: 0,
+      nextIntersectionAt: rand(CR_CONFIG.INTERSECTION_MIN_GAP, CR_CONFIG.INTERSECTION_MAX_GAP),
+    };
+  }
+
+  function newTrip(s) {
+    const dist = rand(CR_CONFIG.TRIP_MIN_DIST, CR_CONFIG.TRIP_MAX_DIST);
+    s.building = {
+      worldPos: s.taxi.worldPos + dist,
+      icon: CR_BUILDINGS[Math.floor(Math.random() * CR_BUILDINGS.length)],
+      startDist: dist,
+      resolved: false,
+    };
+  }
+
+  function rerollSpeedingTrigger(s) {
+    s.speedingTriggerAt = s.speedLimit + rand(CR_CONFIG.SPEEDING_TRIGGER_MIN_OVER, CR_CONFIG.SPEEDING_TRIGGER_MAX_OVER);
+  }
+
+  function lightStateAt(intersection, time) {
+    const cycle = CR_CONFIG.LIGHT_GREEN_S + CR_CONFIG.LIGHT_YELLOW_S + CR_CONFIG.LIGHT_RED_S;
+    const t = ((time + intersection.phaseOffset) % cycle + cycle) % cycle;
+    if (t < CR_CONFIG.LIGHT_GREEN_S) return 'green';
+    if (t < CR_CONFIG.LIGHT_GREEN_S + CR_CONFIG.LIGHT_YELLOW_S) return 'yellow';
+    return 'red';
+  }
+
+  // ---- pursuit / violation handling ----
+  function spawnCop(s, violationType) {
+    if (s.cop) return; // only one cop at a time
+    if (s.time < s.copCooldownUntil) return; // fresh off a stop - give the player a moment before another one can start
+    const lane = randInt(0, CR_CONFIG.LANES - 1);
+    s.cop = {
+      lane, displayLane: lane,
+      worldPos: s.taxi.worldPos - CR_CONFIG.COP_SPAWN_BEHIND_DIST,
+      speed: s.taxi.speed,
+      state: 'pursuing',
+      violationType,
+      maxSpeedRecorded: s.taxi.speed,
+      speedLimitAtSpawn: s.speedLimit,
+      farGapTimer: 0,
+      nextOvertakeCheckAt: 0,
+    };
+    showToast(violationType === 'redlight' ? '🚨 A cop saw that red light!' : '🚨 A cop clocked your speed!');
+  }
+
+  function resolvePursuit(s) {
+    const cop = s.cop;
+    s.strikes += 1;
+    const type = cop.violationType;
+    const overAmount = Math.max(0, cop.maxSpeedRecorded - cop.speedLimitAtSpawn);
+    const forcedFine = type === 'speeding' && overAmount >= CR_CONFIG.SPEEDING_FORCED_FINE_OVER;
+    const isFirstStrike = s.strikes === 1;
+
+    s.cop = null;
+    s.copCooldownUntil = s.time + CR_CONFIG.COP_COOLDOWN_S;
+    rerollSpeedingTrigger(s);
+
+    if (s.strikes >= CR_CONFIG.SUSPENSION_STRIKE_COUNT) {
+      endShift(s, 'suspended', `${s.strikes} violations on your record. Your license has been suspended.`);
+      return;
+    }
+
+    if (isFirstStrike && !forcedFine) {
+      showViolationPanel('warn', '⚠️ Warning', type === 'redlight'
+        ? "You ran a red light. That's a warning - next time it's a fine."
+        : "Caught speeding. That's a warning - next time it's a fine.");
+      return;
+    }
+
+    let fine;
+    if (type === 'redlight') {
+      fine = Math.round(CR_CONFIG.BASE_REDLIGHT_FINE * (1 + CR_CONFIG.FINE_ESCALATION_PER_STRIKE * (s.strikes - 1)));
+    } else {
+      fine = Math.round(CR_CONFIG.BASE_SPEEDING_FINE
+        + CR_CONFIG.SPEEDING_FINE_PER_KMH_OVER * overAmount
+        + CR_CONFIG.BASE_SPEEDING_FINE * CR_CONFIG.FINE_ESCALATION_PER_STRIKE * (s.strikes - 1));
+    }
+
+    if (fine > s.money) {
+      endShift(s, 'suspended', `You couldn't cover a $${fine} fine. Your license has been suspended.`);
+      return;
+    }
+
+    s.money -= fine;
+    showViolationPanel('bad', '🚓 Pulled Over', type === 'redlight'
+      ? `Ran a red light. Fine: $${fine}.`
+      : `Caught doing ${Math.round(cop.maxSpeedRecorded)} km/h (limit was ${cop.speedLimitAtSpawn}). Fine: $${fine}.`);
+  }
+
+  function showViolationPanel(kind, title, body) {
+    paused = true;
+    overlayTitle.className = 'cr-overlay-title ' + kind;
+    overlayTitle.textContent = title;
+    overlayBody.textContent = body;
+    overlayBtn.textContent = 'Continue';
+    overlayBtn.onclick = () => {
+      overlay.classList.add('hidden');
+      paused = false;
+    };
+    overlay.classList.remove('hidden');
+  }
+
+  function endShift(s, reason, body) {
+    running = false;
+    paused = true;
+    overlayTitle.className = 'cr-overlay-title bad';
+    overlayTitle.textContent = reason === 'crash' ? '💥 Accident!' : '🚫 Shift Over';
+    overlayBody.textContent = `${body} Final earnings: $${Math.floor(s.money)}.`;
+    overlayBtn.textContent = 'New Shift';
+    overlayBtn.onclick = () => {
+      overlay.classList.add('hidden');
+      startShift();
+    };
+    overlay.classList.remove('hidden');
+  }
+
+  // ---- input ----
+  function laneKey(dir) {
+    if (!running || paused || !state) return;
+    const t = state.taxi;
+    if (state.time < t.nextLaneMoveAt) return;
+    t.lane = clamp(t.lane + dir, 0, CR_CONFIG.LANES - 1);
+    t.nextLaneMoveAt = state.time + CR_CONFIG.LANE_EASE_MS / 1000;
+  }
+  function speedKey(dir) {
+    if (!running || paused || !state) return;
+    const t = state.taxi;
+    t.targetSpeed = clamp(t.targetSpeed + dir * CR_CONFIG.SPEED_STEP, CR_CONFIG.MIN_SPEED, CR_CONFIG.MAX_SPEED);
+  }
+
+  function keyDown(e) {
+    const laneKeys = { ArrowUp: -1, ArrowDown: 1, KeyW: -1, KeyS: 1 };
+    const speedKeys = { ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1 };
+    if (e.code in laneKeys) {
+      e.preventDefault();
+      if (e.repeat) return; // discrete lane steps only
+      laneKey(laneKeys[e.code]);
+    } else if (e.code in speedKeys) {
+      e.preventDefault();
+      if (e.repeat) return; // discrete speed nudges only - relying on the OS's key-repeat timing here made speed feel uncontrollable
+      speedKey(speedKeys[e.code]);
+    }
+  }
+  window.addEventListener('keydown', keyDown);
+
+  // ---- traffic AI ----
+  function obstacleAhead(s, self) {
+    // finds the nearest thing in front of `self`, in the same lane, among traffic + cop + taxi
+    let best = null, bestGap = Infinity;
+    const consider = (other, worldPos, lane) => {
+      if (other === self) return;
+      if (lane !== self.lane) return;
+      const gap = worldPos - self.worldPos;
+      if (gap > 0 && gap < CR_CONFIG.LOOKAHEAD_DIST && gap < bestGap) { bestGap = gap; best = { worldPos, speed: other.speed }; }
+    };
+    s.traffic.forEach(v => consider(v, v.worldPos, v.lane));
+    if (s.cop) consider(s.cop, s.cop.worldPos, s.cop.lane);
+    if (self.isCop && self.state === 'pursuing') {
+      // a pursuing cop doesn't treat the taxi as an obstacle to avoid - it's the target
+    } else {
+      consider(s.taxi, s.taxi.worldPos, s.taxi.lane);
+    }
+    return best ? { gap: bestGap, speed: best.speed } : null;
+  }
+
+  function laneClear(s, self, lane) {
+    const check = (worldPos, laneOf) => laneOf === lane && Math.abs(worldPos - self.worldPos) < CR_CONFIG.OVERTAKE_CLEARANCE;
+    if (s.traffic.some(v => v !== self && check(v.worldPos, v.lane))) return false;
+    if (s.cop && s.cop !== self && check(s.cop.worldPos, s.cop.lane)) return false;
+    if (!self.isCop && check(s.taxi.worldPos, s.taxi.lane)) return false;
+    return true;
+  }
+
+  // Red lights span every lane (they're full-width stop lines), so unlike obstacleAhead
+  // this isn't filtered by self.lane - it applies the same regardless of which lane self is in.
+  function redLightAhead(s, self) {
+    let bestGap = Infinity;
+    s.intersections.forEach(inter => {
+      if (lightStateAt(inter, s.time) !== 'red') return;
+      const gap = inter.worldPos - self.worldPos;
+      if (gap > 0 && gap < CR_CONFIG.LIGHT_STOP_DIST && gap < bestGap) bestGap = gap;
+    });
+    return bestGap === Infinity ? null : { gap: bestGap, speed: 0 };
+  }
+
+  function updateTrafficVehicle(s, v, dt) {
+    const desired = Math.min(v.maxSpeed, s.speedLimit * v.prefFactor);
+    const blockedVehicle = obstacleAhead(s, v);
+    const blockedLight = redLightAhead(s, v);
+    const blocked = blockedVehicle && blockedLight
+      ? (blockedVehicle.gap < blockedLight.gap ? blockedVehicle : blockedLight)
+      : (blockedVehicle || blockedLight);
+    let effectiveDesired = desired;
+    if (blocked) {
+      const followDist = blocked === blockedLight ? CR_CONFIG.LIGHT_STOP_DIST : CR_CONFIG.SAFE_FOLLOW_DIST;
+      const t = clamp(blocked.gap / followDist, 0, 1);
+      effectiveDesired = Math.min(desired, lerp(0, blocked.speed, t) + blocked.speed * 0.15);
+    }
+
+    v.overtakeCheckIn -= dt;
+    if (blockedVehicle && effectiveDesired < desired * 0.9 && v.overtakeCheckIn <= 0) {
+      // only try to change lanes to get around slow traffic - changing lanes doesn't help at a red light, every lane is stopped the same
+      v.overtakeCheckIn = CR_CONFIG.OVERTAKE_CHECK_INTERVAL;
+      const options = [v.lane - 1, v.lane + 1].filter(l => l >= 0 && l < CR_CONFIG.LANES);
+      const open = options.filter(l => laneClear(s, v, l));
+      if (open.length) v.lane = open[Math.floor(Math.random() * open.length)];
+    } else if (v.overtakeCheckIn <= 0) {
+      v.overtakeCheckIn = CR_CONFIG.OVERTAKE_CHECK_INTERVAL;
+    }
+
+    const rate = v.speed < effectiveDesired ? CR_CONFIG.NPC_ACCEL : CR_CONFIG.NPC_DECEL;
+    v.speed = Math.abs(effectiveDesired - v.speed) < rate * dt ? effectiveDesired : v.speed + Math.sign(effectiveDesired - v.speed) * rate * dt;
+    v.speed = clamp(v.speed, 0, v.maxSpeed);
+    v.worldPos += kmhToUnitsPerSec(v.speed) * dt;
+    v.displayLane = lerp(v.displayLane, v.lane, clamp(dt / (CR_CONFIG.LANE_EASE_MS / 1000), 0, 1));
+  }
+
+  function updateCop(s, dt) {
+    const cop = s.cop;
+    if (!cop) return;
+    cop.isCop = true;
+    // note: the cop object only ever exists while actively pursuing, so it
+    // deliberately ignores redLightAhead here - lights/siren override, same as real pursuits.
+
+    const gapToTaxi = s.taxi.worldPos - cop.worldPos;
+
+    // give-up check
+    if (gapToTaxi > CR_CONFIG.GIVE_UP_DISTANCE) {
+      cop.farGapTimer += dt;
+      if (cop.farGapTimer >= CR_CONFIG.GIVE_UP_TIME) {
+        showToast('The cop lost you in traffic.');
+        s.cop = null;
+        s.copCooldownUntil = s.time + CR_CONFIG.COP_COOLDOWN_S / 2;
+        rerollSpeedingTrigger(s);
+        return;
+      }
+    } else {
+      cop.farGapTimer = 0;
+    }
+
+    cop.maxSpeedRecorded = Math.max(cop.maxSpeedRecorded, s.taxi.speed);
+
+    // steer toward the taxi's lane while pursuing
+    cop.nextOvertakeCheckAt -= dt;
+    if (cop.lane !== s.taxi.lane && cop.nextOvertakeCheckAt <= 0) {
+      cop.nextOvertakeCheckAt = 0.5;
+      const dir = s.taxi.lane > cop.lane ? 1 : -1;
+      const candidate = cop.lane + dir;
+      if (candidate >= 0 && candidate < CR_CONFIG.LANES) cop.lane = candidate;
+    }
+
+    const desired = gapToTaxi >= 0
+      ? Math.min(CR_CONFIG.COP_MAX_SPEED, s.taxi.speed + CR_CONFIG.COP_CHASE_BONUS)
+      : Math.max(0, s.taxi.speed - CR_CONFIG.COP_CHASE_BONUS * 0.5);
+    const blocked = obstacleAhead(s, cop);
+    let effectiveDesired = desired;
+    if (blocked) {
+      const t = clamp(blocked.gap / CR_CONFIG.SAFE_FOLLOW_DIST, 0, 1);
+      effectiveDesired = Math.min(desired, lerp(0, blocked.speed, t) + blocked.speed * 0.15);
+    }
+    const rate = cop.speed < effectiveDesired ? CR_CONFIG.NPC_ACCEL * 1.3 : CR_CONFIG.NPC_DECEL;
+    cop.speed = Math.abs(effectiveDesired - cop.speed) < rate * dt ? effectiveDesired : cop.speed + Math.sign(effectiveDesired - cop.speed) * rate * dt;
+    cop.speed = clamp(cop.speed, 0, CR_CONFIG.COP_MAX_SPEED);
+    cop.worldPos += kmhToUnitsPerSec(cop.speed) * dt;
+    cop.displayLane = lerp(cop.displayLane, cop.lane, clamp(dt / (CR_CONFIG.LANE_EASE_MS / 1000), 0, 1));
+
+    // caught?
+    if (cop.lane === s.taxi.lane && Math.abs(cop.worldPos - s.taxi.worldPos) < CR_CONFIG.CATCH_DISTANCE) {
+      resolvePursuit(s);
+    }
+  }
+
+  function spawnTraffic(s) {
+    const type = pickVehicleType();
+    const fromBehind = Math.random() < CR_CONFIG.SPAWN_BEHIND_CHANCE;
+    const lane = randInt(0, CR_CONFIG.LANES - 1);
+    const worldPos = s.taxi.worldPos + (fromBehind ? -CR_CONFIG.SPAWN_BEHIND_DIST : CR_CONFIG.SPAWN_AHEAD_DIST);
+    s.traffic.push({
+      type, icon: type.icon, maxSpeed: type.maxSpeed,
+      lane, displayLane: lane, worldPos,
+      speed: clamp(s.speedLimit * rand(0.7, 1.05), 10, type.maxSpeed),
+      prefFactor: rand(0.82, 1.18),
+      overtakeCheckIn: rand(0, CR_CONFIG.OVERTAKE_CHECK_INTERVAL),
+    });
+  }
+
+  function spawnPothole(s) {
+    s.potholes.push({ lane: randInt(0, CR_CONFIG.LANES - 1), worldPos: s.taxi.worldPos + CR_CONFIG.SPAWN_AHEAD_DIST, resolved: false });
+  }
+
+  // ---- main update ----
+  function step(dt) {
+    const s = state;
+    s.time += dt;
+
+    // taxi speed eases toward target
+    const t = s.taxi;
+    const rate = t.speed < t.targetSpeed ? CR_CONFIG.TAXI_ACCEL : CR_CONFIG.TAXI_DECEL;
+    t.speed = Math.abs(t.targetSpeed - t.speed) < rate * dt ? t.targetSpeed : t.speed + Math.sign(t.targetSpeed - t.speed) * rate * dt;
+    t.speed = clamp(t.speed, CR_CONFIG.MIN_SPEED, CR_CONFIG.MAX_SPEED);
+    const prevWorldPos = t.worldPos;
+    t.worldPos += kmhToUnitsPerSec(t.speed) * dt;
+    t.displayLane = lerp(t.displayLane, t.lane, clamp(dt / (CR_CONFIG.LANE_EASE_MS / 1000), 0, 1));
+
+    // speeding check
+    if (!s.cop && t.speed >= s.speedingTriggerAt) spawnCop(s, 'speeding');
+
+    // traffic
+    s.spawnTimer -= dt;
+    if (s.spawnTimer <= 0) {
+      s.spawnTimer = clamp(CR_CONFIG.VEHICLE_SPAWN_BASE - CR_CONFIG.VEHICLE_SPAWN_RAMP * s.time, CR_CONFIG.VEHICLE_SPAWN_MIN, CR_CONFIG.VEHICLE_SPAWN_BASE);
+      if (s.traffic.length < CR_CONFIG.MAX_TRAFFIC) spawnTraffic(s);
+    }
+    s.traffic.forEach(v => updateTrafficVehicle(s, v, dt));
+    if (s.cop) updateCop(s, dt);
+
+    // crash check (skip a cop that's actively pursuing - that's a "catch", handled above, not a crash)
+    for (const v of s.traffic) {
+      if (v.lane === t.lane && Math.abs(v.worldPos - t.worldPos) < CR_CONFIG.COLLISION_DISTANCE) {
+        endShift(s, 'crash', 'You collided with traffic.');
+        return;
+      }
+    }
+    if (s.cop && s.cop.state !== 'pursuing' && s.cop.lane === t.lane && Math.abs(s.cop.worldPos - t.worldPos) < CR_CONFIG.COLLISION_DISTANCE) {
+      endShift(s, 'crash', 'You collided with a police car.');
+      return;
+    }
+
+    // potholes
+    s.potholeTimer -= dt;
+    if (s.potholeTimer <= 0) {
+      s.potholeTimer = rand(CR_CONFIG.POTHOLE_SPAWN_MIN, CR_CONFIG.POTHOLE_SPAWN_MAX);
+      spawnPothole(s);
+    }
+    s.potholes.forEach(p => {
+      if (!p.resolved && p.lane === t.lane && Math.abs(p.worldPos - t.worldPos) < CR_CONFIG.COLLISION_DISTANCE) {
+        p.resolved = true;
+        const loss = Math.round(rand(CR_CONFIG.POTHOLE_LOSS_MIN, CR_CONFIG.POTHOLE_LOSS_MAX));
+        s.money = Math.max(0, s.money - loss);
+        showToast(`Hit a pothole! -$${loss}`);
+      }
+    });
+
+    // speed limit signs
+    s.distSinceLimitSign += t.worldPos - prevWorldPos;
+    if (s.distSinceLimitSign >= s.nextLimitSignAt && s.speedSigns.every(sign => sign.worldPos < t.worldPos + CR_CONFIG.SPAWN_AHEAD_DIST - 40)) {
+      s.distSinceLimitSign = 0;
+      s.nextLimitSignAt = rand(CR_CONFIG.SPEED_LIMIT_SIGN_MIN, CR_CONFIG.SPEED_LIMIT_SIGN_MAX);
+      const options = CR_CONFIG.SPEED_LIMIT_OPTIONS.filter(v => v !== s.speedLimit);
+      const newLimit = options[Math.floor(Math.random() * options.length)];
+      s.speedSigns.push({ worldPos: t.worldPos + CR_CONFIG.SPAWN_AHEAD_DIST, limit: newLimit, resolved: false });
+    }
+    s.speedSigns.forEach(sign => {
+      if (!sign.resolved && sign.worldPos <= t.worldPos) {
+        sign.resolved = true;
+        s.speedLimit = sign.limit;
+        rerollSpeedingTrigger(s);
+        s.copCooldownUntil = Math.max(s.copCooldownUntil, s.time + CR_CONFIG.SPEED_SIGN_GRACE_S); // don't bust someone for the OLD limit the instant a lower one takes effect
+        showToast(`New speed limit: ${sign.limit} km/h`);
+      }
+    });
+
+    // intersections
+    s.distSinceIntersection += t.worldPos - prevWorldPos;
+    if (s.distSinceIntersection >= s.nextIntersectionAt) {
+      s.distSinceIntersection = 0;
+      s.nextIntersectionAt = rand(CR_CONFIG.INTERSECTION_MIN_GAP, CR_CONFIG.INTERSECTION_MAX_GAP);
+      s.intersections.push({ worldPos: t.worldPos + CR_CONFIG.SPAWN_AHEAD_DIST, phaseOffset: rand(0, 20), resolved: false });
+    }
+    s.intersections.forEach(inter => {
+      if (!inter.resolved && inter.worldPos <= t.worldPos) {
+        inter.resolved = true;
+        if (lightStateAt(inter, s.time) === 'red' && !s.cop) spawnCop(s, 'redlight');
+      }
+    });
+
+    // drop-off
+    if (s.building && !s.building.resolved) {
+      const b = s.building;
+      if (t.lane === 0 && t.speed <= CR_CONFIG.STOP_SPEED_THRESHOLD
+        && t.worldPos >= b.worldPos - CR_CONFIG.DROPOFF_ZONE_BEHIND
+        && t.worldPos <= b.worldPos + CR_CONFIG.OVERSHOOT_PENALTY_RANGE) {
+        b.resolved = true;
+        const overshoot = clamp(t.worldPos - b.worldPos, 0, CR_CONFIG.OVERSHOOT_PENALTY_RANGE);
+        const payFactor = clamp(1 - overshoot / CR_CONFIG.OVERSHOOT_PENALTY_RANGE, CR_CONFIG.MIN_PAY_FACTOR, 1);
+        const fullFare = CR_CONFIG.BASE_FARE + CR_CONFIG.RATE_PER_UNIT * b.startDist;
+        const pay = Math.round(fullFare * payFactor);
+        s.money += pay;
+        showToast(`Dropped off! +$${pay}`);
+        newTrip(s);
+      } else if (t.worldPos > b.worldPos + CR_CONFIG.DROPOFF_ZONE_AHEAD_MAX) {
+        b.resolved = true;
+        showToast('Missed the drop-off point!');
+        newTrip(s);
+      }
+    }
+
+    // cleanup
+    const cutoffBehind = t.worldPos - CR_CONFIG.CLEANUP_BEHIND_DIST;
+    const cutoffAhead = t.worldPos + CR_CONFIG.CLEANUP_AHEAD_DIST;
+    s.traffic = s.traffic.filter(v => v.worldPos > cutoffBehind && v.worldPos < cutoffAhead);
+    s.potholes = s.potholes.filter(p => p.worldPos > cutoffBehind);
+    s.speedSigns = s.speedSigns.filter(sg => sg.worldPos > cutoffBehind);
+    s.intersections = s.intersections.filter(i => i.worldPos > cutoffBehind);
+  }
+
+  function renderHud() {
+    const s = state;
+    moneyVal.textContent = `$${Math.floor(s.money)}`;
+    speedVal.textContent = Math.round(s.taxi.speed);
+    speedVal.className = 'cr-hud-value' + (s.taxi.speed > s.speedLimit ? (s.taxi.speed >= s.speedingTriggerAt - 2 ? ' danger' : ' warn') : '');
+    limitVal.textContent = s.speedLimit;
+    strikesVal.textContent = `${s.strikes}/${CR_CONFIG.SUSPENSION_STRIKE_COUNT}`;
+    strikesVal.className = 'cr-hud-value' + (s.strikes > 0 ? ' warn' : '');
+    if (s.building) {
+      const remaining = Math.max(0, Math.round(s.building.worldPos - s.taxi.worldPos));
+      tripVal.textContent = `${s.building.icon} ${remaining}m`;
+    }
+  }
+
+  // ---- rendering ----
+  function worldToScreenX(s, worldPos) {
+    // negated on purpose: travel is drawn right-to-left, so anything AHEAD (larger
+    // worldPos) sits to the LEFT of the taxi and approaches/passes moving further left,
+    // matching the lane-divider scroll direction below (which is unchanged).
+    return CR_CONFIG.CANVAS_W * CR_CONFIG.TAXI_SCREEN_X_RATIO - (worldPos - s.taxi.worldPos) * CR_CONFIG.PX_PER_UNIT;
+  }
+  function laneToY(displayLane) {
+    return CR_CONFIG.BUILDING_ROW_H + displayLane * CR_CONFIG.CELL_H + CR_CONFIG.CELL_H / 2;
+  }
+
+  function draw() {
+    const s = state;
+    const W = CR_CONFIG.CANVAS_W;
+    ctx.clearRect(0, 0, W, H);
+
+    // sky / sidewalk strip
+    ctx.fillStyle = '#31355a';
+    ctx.fillRect(0, 0, W, CR_CONFIG.BUILDING_ROW_H);
+
+    // road
+    const roadTop = CR_CONFIG.BUILDING_ROW_H;
+    const roadH = CR_CONFIG.LANES * CR_CONFIG.CELL_H;
+    ctx.fillStyle = '#3a3d52';
+    ctx.fillRect(0, roadTop, W, roadH);
+    for (let i = 0; i < CR_CONFIG.LANES; i++) {
+      if (i % 2 === 1) {
+        ctx.fillStyle = 'rgba(255,255,255,0.025)';
+        ctx.fillRect(0, roadTop + i * CR_CONFIG.CELL_H, W, CR_CONFIG.CELL_H);
+      }
+    }
+    // dashed lane dividers, scrolling with world position
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 2;
+    const dashPeriod = 34;
+    const offset = -((s.taxi.worldPos * CR_CONFIG.PX_PER_UNIT) % dashPeriod);
+    ctx.setLineDash([18, 16]);
+    ctx.lineDashOffset = offset;
+    for (let i = 1; i < CR_CONFIG.LANES; i++) {
+      const y = roadTop + i * CR_CONFIG.CELL_H;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // intersections (stop line + light)
+    s.intersections.forEach(inter => {
+      const x = worldToScreenX(s, inter.worldPos);
+      if (x < -30 || x > W + 30) return;
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillRect(x - 3, roadTop, 6, roadH);
+      const light = lightStateAt(inter, s.time);
+      ctx.fillStyle = light === 'red' ? '#ff6b6a' : light === 'yellow' ? '#ffc93c' : '#3ddc97';
+      ctx.beginPath();
+      ctx.arc(x, CR_CONFIG.BUILDING_ROW_H / 2, 9, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // speed signs
+    s.speedSigns.forEach(sign => {
+      const x = worldToScreenX(s, sign.worldPos);
+      if (x < -30 || x > W + 30) return;
+      ctx.fillStyle = '#fdfbf7';
+      ctx.fillRect(x - 16, 6, 32, CR_CONFIG.BUILDING_ROW_H - 16);
+      ctx.strokeStyle = '#ff6b6a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x - 16, 6, 32, CR_CONFIG.BUILDING_ROW_H - 16);
+      ctx.fillStyle = '#171533';
+      ctx.font = "bold 13px 'Nunito', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sign.limit, x, 6 + (CR_CONFIG.BUILDING_ROW_H - 16) / 2 + 1);
+    });
+
+    // building (destination)
+    if (s.building && !s.building.resolved) {
+      const x = worldToScreenX(s, s.building.worldPos);
+      if (x > -40 && x < W + 40) {
+        ctx.strokeStyle = 'rgba(255, 201, 60, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x, CR_CONFIG.BUILDING_ROW_H);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fdfbf7'; // emoji glyphs ignore fillStyle in most browsers, but some fall back to a monochrome glyph that DOES respect it - always set a visible color so that fallback never renders invisibly dark
+        ctx.font = '32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.building.icon, x, CR_CONFIG.BUILDING_ROW_H / 2);
+      }
+    }
+
+    // potholes
+    ctx.fillStyle = '#fdfbf7';
+    ctx.font = `${Math.floor(CR_CONFIG.CELL_H * 0.5)}px sans-serif`;
+    s.potholes.forEach(p => {
+      if (p.resolved) return;
+      const x = worldToScreenX(s, p.worldPos);
+      if (x < -30 || x > W + 30) return;
+      ctx.fillText('🕳️', x, laneToY(p.lane));
+    });
+
+    // traffic
+    ctx.fillStyle = '#fdfbf7';
+    s.traffic.forEach(v => {
+      const x = worldToScreenX(s, v.worldPos);
+      if (x < -30 || x > W + 30) return;
+      ctx.font = `${Math.floor(CR_CONFIG.CELL_H * 0.62)}px sans-serif`;
+      ctx.fillText(v.icon, x, laneToY(v.displayLane));
+    });
+
+    // cop
+    if (s.cop) {
+      const x = worldToScreenX(s, s.cop.worldPos);
+      if (x > -30 && x < W + 30) {
+        const y = laneToY(s.cop.displayLane);
+        if (s.cop.state === 'pursuing') {
+          const flashRed = Math.floor(s.time / 0.22) % 2 === 0;
+          ctx.save();
+          ctx.shadowColor = flashRed ? 'rgba(255,70,80,0.9)' : 'rgba(70,140,255,0.9)';
+          ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.arc(x, y, CR_CONFIG.CELL_H * 0.34, 0, Math.PI * 2);
+          ctx.fillStyle = flashRed ? 'rgba(255,70,80,0.30)' : 'rgba(70,140,255,0.30)';
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = '#fdfbf7';
+        ctx.font = `${Math.floor(CR_CONFIG.CELL_H * 0.62)}px sans-serif`;
+        ctx.fillText(CR_COP_TYPE.icon, x, y);
+      }
+    }
+
+    // taxi
+    const taxiX = worldToScreenX(s, s.taxi.worldPos);
+    const taxiY = laneToY(s.taxi.displayLane);
+    ctx.fillStyle = '#fdfbf7';
+    ctx.font = `${Math.floor(CR_CONFIG.CELL_H * 0.66)}px sans-serif`;
+    ctx.fillText('🚕', taxiX, taxiY);
+  }
+
+  // ---- loop ----
+  function loop(t) {
+    if (lastTime === null) lastTime = t;
+    let dt = (t - lastTime) / 1000;
+    dt = Math.min(dt, 0.05);
+    lastTime = t;
+    if (running && !paused) step(dt);
+    if (state) { draw(); renderHud(); }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function startShift() {
+    state = freshState();
+    newTrip(state);
+    rerollSpeedingTrigger(state);
+    running = true;
+    paused = false;
+    startBtn.textContent = 'Restart Shift';
+    if (rafId) cancelAnimationFrame(rafId);
+    lastTime = null;
+    rafId = requestAnimationFrame(loop);
+  }
+  startBtn.addEventListener('click', startShift);
+
+  // draw an idle placeholder frame before the first shift starts
+  state = freshState();
+  newTrip(state);
+  draw();
+  renderHud();
+
+  return function cleanup() {
+    if (rafId) cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', keyDown);
+  };
+}
+
+
+/* =========================================================
+   REEL DEAL (Fishing)
+   Two-phase reflex game. Phase 1 ("watching"): a randomly
+   chosen fish nibbles the hook through a scripted sequence of
+   small decoy bumps followed by one big tug; the player must
+   press SPACE only during the tug to set the hook. Pressing
+   early is a false start (forgiven once, then the fish
+   spooks). Missing the tug window entirely loses the fish.
+   Phase 2 ("reeling"): a tension needle constantly drifts
+   toward "too little" and each SPACE press bumps it toward
+   "too much" - the player must keep it inside a sweet-spot
+   band to make progress reeling the fish up from depth 0.
+   Difficulty lives entirely in which fish species bites (its
+   tier controls bite-window length, sweet-spot width, drift
+   speed, and starting depth) - there's no separate difficulty
+   selector, matching how Robo Route's difficulty configs work.
+   Runs on a single requestAnimationFrame loop rather than
+   setTimeout chains so cleanup is just one cancel + one
+   listener removal.
+   ========================================================= */
+const FISH_SPECIES = [
+  { name: 'Sunfish',          emoji: '🐟', tier: 'easy',   minLen: 4,  maxLen: 8  },
+  { name: 'Bluegill',         emoji: '🐠', tier: 'easy',   minLen: 5,  maxLen: 10 },
+  { name: 'Largemouth Bass',  emoji: '🐟', tier: 'medium', minLen: 10, maxLen: 18 },
+  { name: 'Channel Catfish',  emoji: '🐡', tier: 'medium', minLen: 12, maxLen: 22 },
+  { name: 'Northern Pike',    emoji: '🦈', tier: 'hard',   minLen: 18, maxLen: 30 },
+  { name: 'Giant Sturgeon',   emoji: '🐋', tier: 'hard',   minLen: 24, maxLen: 40 },
+];
+
+const FISH_TIER_CONFIG = {
+  //             decoy bump   bump   pause between      hook-set   reel sweet-  tension   boost per   starting     progress    escape rate
+  //             count range  dur(ms) bumps range(ms)    window(ms) spot width  drift/sec  press       depth(ft)   rate(ft/s)  (ft/s, too little)
+  easy:   { decoyRange: [1, 2], bumpMs: 480, pauseRange: [450, 800], tugMs: 1100, sweetWidth: 0.42, drift: 0.09, boost: 0.065, depthRange: [26, 40], progressRate: 7.0, escapeRate: 2.5 },
+  medium: { decoyRange: [2, 3], bumpMs: 400, pauseRange: [320, 600], tugMs: 700,  sweetWidth: 0.28, drift: 0.14, boost: 0.055, depthRange: [40, 58], progressRate: 6.0, escapeRate: 3.2 },
+  hard:   { decoyRange: [3, 4], bumpMs: 320, pauseRange: [220, 420], tugMs: 460,  sweetWidth: 0.17, drift: 0.20, boost: 0.050, depthRange: [56, 80], progressRate: 5.2, escapeRate: 4.0 },
+};
+
+// Persists for as long as the page stays open (a "session"), even if the
+// player backs out to the hub and reopens the game - this lives outside
+// initFishing's own closure on purpose, unlike the rest of its state.
+let fishBestCatch = null; // { name, length }
+
+function initFishing(container) {
+  container.innerHTML = `
+    <div class="fish-wrap">
+      <div class="fish-record" id="fg-record"></div>
+      <div class="game-panel">
+        <div class="fish-status" id="fg-status">Ready to cast your line!</div>
+        <div class="fish-meter" id="fg-bite-section">
+          <div class="fish-meter-label">Bite-O-Meter</div>
+          <div class="fish-bite-track" id="fg-bite-track">
+            <div class="fish-bite-dim" id="fg-bite-dim"></div>
+            <div class="fish-bite-needle" id="fg-bite-needle"></div>
+          </div>
+        </div>
+        <div class="fish-reel-section" id="fg-reel-section">
+          <div class="fish-meter">
+            <div class="fish-meter-label">Reel Tension</div>
+            <div class="fish-tension-track" id="fg-tension-track">
+              <div class="fish-tension-needle" id="fg-tension-needle"></div>
+            </div>
+          </div>
+          <div class="fish-depth-row">
+            <div class="fish-depth-track">
+              <div class="fish-depth-fill" id="fg-depth-fill"></div>
+            </div>
+            <div class="fish-depth-label" id="fg-depth-label">0 ft</div>
+          </div>
+        </div>
+        <div class="fish-hint" id="fg-hint"></div>
+        <button class="primary-btn" id="fg-cast-btn">🎣 Cast Line</button>
+      </div>
+    </div>
+  `;
+
+  const recordEl = container.querySelector('#fg-record');
+  const statusEl = container.querySelector('#fg-status');
+  const hintEl = container.querySelector('#fg-hint');
+  const biteSection = container.querySelector('#fg-bite-section');
+  const biteTrackEl = container.querySelector('#fg-bite-track');
+  const biteDim = container.querySelector('#fg-bite-dim');
+  const biteNeedle = container.querySelector('#fg-bite-needle');
+  const reelSection = container.querySelector('#fg-reel-section');
+  const tensionTrack = container.querySelector('#fg-tension-track');
+  const tensionNeedle = container.querySelector('#fg-tension-needle');
+  const depthFill = container.querySelector('#fg-depth-fill');
+  const depthLabel = container.querySelector('#fg-depth-label');
+  const castBtn = container.querySelector('#fg-cast-btn');
+
+  // ---- small local helpers (scoped here, not shared globally) ----
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function randRange([lo, hi]) { return lo + Math.random() * (hi - lo); }
+  function randInt(lo, hi) { return Math.floor(randRange([lo, hi + 1])); }
+  function pick(arr) { return arr[randInt(0, arr.length - 1)]; }
+  function round1(v) { return Math.round(v * 10) / 10; }
+  function tensionGradient(sMin, sMax) {
+    const a = (sMin * 100).toFixed(1), b = (sMax * 100).toFixed(1);
+    return `linear-gradient(90deg, var(--coral-dark) 0%, var(--coral) ${a}%, var(--mint) ${a}%, var(--mint) ${b}%, var(--coral) ${b}%, var(--coral-dark) 100%)`;
+  }
+
+  // ---- state ----
+  let phase = 'idle'; // 'idle' | 'watching' | 'reeling'
+  let currentFish = null;
+  let steps = [], stepIndex = 0, stepElapsed = 0, falseStarts = 0;
+  let tension = 0.5, depth = 0, startDepth = 0, sweetMin = 0, sweetMax = 0;
+  let rafId = null, lastTs = null;
+
+  function startWatching(fish) {
+    const cfg = FISH_TIER_CONFIG[fish.tier];
+    const decoyCount = randInt(cfg.decoyRange[0], cfg.decoyRange[1]);
+    steps = [{ type: 'idle', ms: randRange([1200, 2600]) }];
+    for (let i = 0; i < decoyCount; i++) {
+      steps.push({ type: 'bump', ms: cfg.bumpMs });
+      steps.push({ type: 'idle', ms: randRange(cfg.pauseRange) });
+    }
+    steps.push({ type: 'tug', ms: cfg.tugMs });
+    stepIndex = 0;
+    stepElapsed = 0;
+    falseStarts = 0;
+    currentFish = fish;
+    phase = 'watching';
+  }
+
+  function castLine() {
+    if (phase !== 'idle') return;
+    startWatching(pick(FISH_SPECIES));
+  }
+
+  function setHook() {
+    const cfg = FISH_TIER_CONFIG[currentFish.tier];
+    phase = 'reeling';
+    tension = 0.5;
+    startDepth = randRange(cfg.depthRange);
+    depth = startDepth;
+    sweetMin = 0.5 - cfg.sweetWidth / 2;
+    sweetMax = 0.5 + cfg.sweetWidth / 2;
+    tensionTrack.style.background = tensionGradient(sweetMin, sweetMax);
+  }
+
+  function flashBiteTrack() {
+    biteTrackEl.classList.add('flash');
+    setTimeout(() => biteTrackEl.classList.remove('flash'), 220);
+  }
+
+  function falseStart() {
+    falseStarts++;
+    flashBiteTrack();
+    if (falseStarts >= 2) {
+      endMiss('spooked');
+    } else {
+      showToast('Too early! Easy does it...');
+      // Small penalty: the fish gets warier, so the current wait
+      // runs a little longer before the pattern continues.
+      steps[stepIndex].ms += 400;
+    }
+  }
+
+  function endMiss(reason) {
+    const fish = currentFish;
+    phase = 'idle';
+    currentFish = null;
+    const messages = {
+      spooked: `${fish.emoji} The ${fish.name} got spooked and swam off!`,
+      missedhook: `${fish.emoji} Too slow! The ${fish.name} spit the hook and got away.`,
+      slack: `${fish.emoji} The line went slack and the ${fish.name} slipped free!`,
+      snap: `💥 SNAP! The line broke fighting the ${fish.name}!`,
+    };
+    showMessageBox(messages[reason], ['OK']);
+  }
+
+  function endCatch() {
+    const fish = currentFish;
+    phase = 'idle';
+    currentFish = null;
+    const len = round1((randRange([fish.minLen, fish.maxLen]) + randRange([fish.minLen, fish.maxLen])) / 2);
+    const isRecord = !fishBestCatch || len > fishBestCatch.length;
+    if (isRecord) fishBestCatch = { name: fish.name, length: len };
+    const msg = `🎉 You landed a ${len}in ${fish.name}!${isRecord ? ' 🏆 New session record!' : ''}`;
+    showMessageBox(msg, ['OK']);
+  }
+
+  function currentBiteIntensity() {
+    const step = steps[stepIndex];
+    if (!step) return 0;
+    const progress = clamp(stepElapsed / step.ms, 0, 1);
+    const noise = Math.sin(Date.now() / 90) * 0.015;
+    let val = 0.05 + noise;
+    if (step.type === 'bump') val = 0.4 * Math.sin(Math.PI * progress) + noise;
+    else if (step.type === 'tug') val = 0.55 + 0.35 * clamp(progress / 0.2, 0, 1) + noise;
+    return clamp(val, 0, 1);
+  }
+
+  function onKeydown(e) {
+    if (e.code !== 'Space' && e.key !== ' ') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (phase === 'watching') {
+      const step = steps[stepIndex];
+      if (step && step.type === 'tug') {
+        setHook();
+      } else {
+        falseStart();
+      }
+    } else if (phase === 'reeling') {
+      const cfg = FISH_TIER_CONFIG[currentFish.tier];
+      tension = clamp(tension + cfg.boost, 0, 1);
+      depth = Math.max(0, depth - cfg.reel);
+      if (depth <= 0) { endCatch(); return; }
+    }
+  }
+
+  function update(dt) {
+    if (phase === 'watching') {
+      stepElapsed += dt * 1000;
+      const step = steps[stepIndex];
+      if (!step) return;
+      if (step.type === 'tug' && stepElapsed >= step.ms) {
+        endMiss('missedhook');
+        return;
+      }
+      if (step.type !== 'tug' && stepElapsed >= step.ms) {
+        stepIndex++;
+        stepElapsed = 0;
+      }
+    } else if (phase === 'reeling') {
+      const cfg = FISH_TIER_CONFIG[currentFish.tier];
+      tension = clamp(tension - cfg.drift * dt, 0, 1);
+      if (tension <= 0.1) { endMiss('slack'); return; }
+      if (tension >= 0.9) { endMiss('snap'); return; }
+      if (tension >= sweetMin && tension <= sweetMax) {
+        depth = Math.min(startDepth+20, depth + cfg.progressRate * dt);
+      } else if (tension < sweetMin) {
+        depth = Math.min(startDepth+20, depth + cfg.escapeRate * dt);
+      }
+    }
+  }
+
+  function render() {
+    recordEl.innerHTML = fishBestCatch
+      ? `🏆 Biggest Catch: <strong>${fishBestCatch.length}in ${fishBestCatch.name}</strong>`
+      : `🏆 Biggest Catch: none yet — go cast a line!`;
+
+    if (phase === 'idle') {
+      statusEl.textContent = 'Ready to cast your line!';
+      hintEl.textContent = 'Watch the meter, then smash SPACE the instant you see a big bite.';
+      biteSection.style.display = 'none';
+      reelSection.style.display = 'none';
+      castBtn.style.display = 'inline-block';
+    } else if (phase === 'watching') {
+      castBtn.style.display = 'none';
+      reelSection.style.display = 'none';
+      biteSection.style.display = 'block';
+      const step = steps[stepIndex];
+      if (step) {
+        if (step.type === 'idle') statusEl.textContent = 'Watching the bobber...';
+        else if (step.type === 'bump') statusEl.textContent = 'Ooh, a nibble...';
+        else if (step.type === 'tug') statusEl.textContent = 'BIG BITE! Press SPACE!';
+      }
+      hintEl.textContent = falseStarts > 0
+        ? "Careful — one more early press and it'll spook!"
+        : 'Press SPACE the instant you see a big bite, not before.';
+      const intensity = currentBiteIntensity();
+      biteDim.style.width = `${(1 - intensity) * 100}%`;
+      biteNeedle.style.left = `${intensity * 100}%`;
+    } else if (phase === 'reeling') {
+      castBtn.style.display = 'none';
+      biteSection.style.display = 'block';
+      biteDim.style.width = '0%';
+      biteNeedle.style.left = '100%';
+      reelSection.style.display = 'flex';
+      statusEl.textContent = `${currentFish.emoji} Fish ON! (${currentFish.tier} fight)`;
+      hintEl.textContent = 'Tap SPACE to reel — keep the needle in the green zone!';
+      tensionNeedle.style.left = `${tension * 100}%`;
+      const progressPct = startDepth > 0 ? (1 - depth / startDepth) * 100 : 100;
+      depthFill.style.width = `${clamp(progressPct, 0, 100)}%`;
+      depthLabel.textContent = `${Math.max(0, Math.round(depth))} ft`;
+    }
+  }
+
+  function loop(ts) {
+    if (lastTs == null) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  castBtn.addEventListener('click', castLine);
+  window.addEventListener('keydown', onKeydown);
+  rafId = requestAnimationFrame(loop);
+  render();
+
+  return function cleanup() {
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKeydown);
+  };
+}
+
+/* =========================================================
+   FARM STAND
+   An open-ended economic management game. There is no timer
+   and no "win" state - the challenge is entirely about
+   juggling limited field/barn space against a rotating market
+   of orders, some of which bait you toward crops you haven't
+   unlocked yet.
+
+   CUSTOMIZING CROPS: everything crop-related lives in the
+   FARM_PRODUCERS array right below. To add, remove, or rebalance
+   a crop, just edit that array - nothing else in the code needs
+   to change. Note the deliberate split between a "producer"
+   (the thing the player buys and plants - a Chicken Coop) and
+   its "product" (what actually gets harvested and sold/ordered -
+   an Egg). For plain crops the two are practically the same
+   (Carrot Patch -> Carrot), but for animal producers they're
+   named and priced independently, same as the real thing.
+
+   A planted plot goes through up to two stages:
+     1. "incubating" (optional, one-time): shown as sproutEmoji,
+        lasts incubationSeconds. Crops that need to establish use
+        this; animals that are already grown when bought (a
+        Chicken, a Cow) skip it entirely by setting incubationSeconds
+        to 0, and start producing immediately.
+     2. "growing": the recurring production cycle, growSeconds
+        long. Once a plot reaches this stage it keeps cycling
+        forever - harvest, replant itself automatically, repeat -
+        without the player needing to re-plant it each time.
+   Harvesting (the end of each growing cycle) is automatic: the
+   product moves into the shared barn the instant there's room.
+   If the barn is full, the plot sits "blocked" (flashing) until
+   the player frees up space or clears the plot - that space
+   pressure is the core challenge. A plot can be repurposed at
+   any time via its 🔄 button, which reopens the same picker used
+   for empty plots and lets the player swap in a different crop
+   (this resets that plot's current progress, but nothing already
+   in the barn is affected).
+   ========================================================= */
+const FARM_PRODUCERS = [
+  // id:               unique key for this producer (what the player buys/plants)
+  // name:             display name of the producer itself (shown in the shop)
+  // emoji:             shown on the field plot once it's actively growing/producing
+  // cost:              one-time $ to unlock in the shop (0 = free starter, owned from the start)
+  // incubationSeconds: one-time delay after planting before the FIRST production cycle
+  //                     starts. Use 0 for anything that's already mature when bought
+  //                     (animals) so it starts producing right away.
+  // sproutEmoji:       shown on the plot while incubating (e.g. a sapling). Only
+  //                     matters when incubationSeconds > 0; defaults to 🌱 if omitted.
+  // growSeconds:       the RECURRING production cycle length, used for every
+  //                     harvest once the plot is past incubation.
+  // product:           what actually gets harvested & sold - its OWN id/name/emoji/value,
+  //                     since it's often different from the producer itself
+  //                     (a Chicken Coop produces Eggs, a Dairy Cow produces Milk, etc.)
+  { id: 'carrot',     name: 'Carrot Patch',     emoji: '🥕', cost: 0,    incubationSeconds: 4,  sproutEmoji: '🌱', growSeconds: 8,  product: { id: 'carrot',     name: 'Carrot',     emoji: '🥕', value: 2 } },
+  { id: 'lettuce',    name: 'Lettuce Patch',    emoji: '🥬', cost: 40,   incubationSeconds: 5,  sproutEmoji: '🌱', growSeconds: 10, product: { id: 'lettuce',    name: 'Lettuce',    emoji: '🥬', value: 3 } },
+  { id: 'chicken',    name: 'Chicken Coop',     emoji: '🐔', cost: 120,  incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 14, product: { id: 'egg',        name: 'Egg',        emoji: '🥚', value: 5 } },
+  { id: 'tomato',     name: 'Tomato Vine',      emoji: '🍅', cost: 180,  incubationSeconds: 6,  sproutEmoji: '🌱', growSeconds: 13, product: { id: 'tomato',     name: 'Tomato',     emoji: '🍅', value: 6 } },
+  { id: 'corn',       name: 'Corn Field',       emoji: '🌽', cost: 260,  incubationSeconds: 7,  sproutEmoji: '🌱', growSeconds: 16, product: { id: 'corn',       name: 'Corn',       emoji: '🌽', value: 8 } },
+  { id: 'cow',        name: 'Dairy Cow',        emoji: '🐄', cost: 420,  incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 20, product: { id: 'milk',       name: 'Milk',       emoji: '🥛', value: 12 } },
+  { id: 'strawberry', name: 'Strawberry Patch', emoji: '🍓', cost: 600,  incubationSeconds: 8,  sproutEmoji: '🌱', growSeconds: 22, product: { id: 'strawberry', name: 'Strawberry', emoji: '🍓', value: 16 } },
+  { id: 'pumpkin',    name: 'Pumpkin Patch',    emoji: '🎃', cost: 850,  incubationSeconds: 10, sproutEmoji: '🌱', growSeconds: 26, product: { id: 'pumpkin',    name: 'Pumpkin',    emoji: '🎃', value: 22 } },
+  { id: 'bee',        name: 'Beehive',          emoji: '🐝', cost: 1300, incubationSeconds: 5,  sproutEmoji: '📦', growSeconds: 30, product: { id: 'honey',      name: 'Honey',      emoji: '🍯', value: 32 } },
+  { id: 'grape',      name: 'Grape Vine',       emoji: '🍇', cost: 1800, incubationSeconds: 12, sproutEmoji: '🌱', growSeconds: 34, product: { id: 'grapes',     name: 'Grapes',     emoji: '🍇', value: 42 } },
+  { id: 'watermelon', name: 'Watermelon Patch', emoji: '🍉', cost: 2600, incubationSeconds: 14, sproutEmoji: '🌱', growSeconds: 40, product: { id: 'watermelon', name: 'Watermelon', emoji: '🍉', value: 60 } },
+];
+
+const FARM_START_MONEY = 25;
+const FARM_START_PLOTS = 3;
+const FARM_START_BARN_CAPACITY = 20;
+const FARM_PLOT_BASE_COST = 60;
+const FARM_PLOT_COST_GROWTH = 1.55;      // each plot bought costs this much more than the last
+const FARM_BARN_UPGRADE_BASE_COST = 50;
+const FARM_BARN_UPGRADE_GROWTH = 1.4;
+const FARM_BARN_UPGRADE_AMOUNT = 15;     // capacity added per upgrade
+const FARM_SCRAP_MULTIPLIER = 0.45;      // fraction of value paid by the barn's "sell for less" safety valve
+const FARM_MARKET_SLOTS = 3;
+const FARM_RESTOCK_MS = 1500;            // pause before a cleared market slot offers a new order
+const FARM_TICK_MS = 200;
+const FARM_DAY_MS = 60000;               // cosmetic day length, no mechanical effect
+
+function farmAllProducts() { return FARM_PRODUCERS.map(p => p.product); }
+function farmProducerById(id) { return FARM_PRODUCERS.find(p => p.id === id); }
+function farmProducerForProduct(productId) { return FARM_PRODUCERS.find(p => p.product.id === productId); }
+
+function initFarm(container) {
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function randRange(lo, hi) { return lo + Math.random() * (hi - lo); }
+  function randInt(lo, hi) { return Math.floor(randRange(lo, hi + 1)); }
+  function pick(arr) { return arr[randInt(0, arr.length - 1)]; }
+  function formatSecs(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    if (s < 60) return `${s}s`;
+    return `${Math.floor(s / 60)}m ${s % 60}s`;
+  }
+
+  // ---- state ----
+  let money, day, dayAccum, ownedProducers, plots, extraPlotsBought,
+      barnCapacity, barnUpgradesBought, barnStock, marketSlots, restockRemaining,
+      plotIdCounter;
+
+  // stage: null (empty) | 'incubating' | 'growing' | 'blocked'
+  // stageStart/stageEnd bound the current incubating/growing cycle (for the
+  // progress bar + countdown); irrelevant while empty or blocked.
+  function makeEmptyPlot() { return { id: 'p' + (plotIdCounter++), producerId: null, stage: null, stageStart: 0, stageEnd: 0 }; }
+
+  function resetFarmState() {
+    money = FARM_START_MONEY;
+    day = 1;
+    dayAccum = 0;
+    ownedProducers = new Set(['carrot']);
+    plotIdCounter = 0;
+    plots = [];
+    for (let i = 0; i < FARM_START_PLOTS; i++) plots.push(makeEmptyPlot());
+    extraPlotsBought = 0;
+    barnCapacity = FARM_START_BARN_CAPACITY;
+    barnUpgradesBought = 0;
+    barnStock = {};
+    marketSlots = [null, null, null];
+    restockRemaining = [0, 0, 0]; // 0 means "generate on next tick"
+  }
+  resetFarmState();
+
+  function plotCost() { return Math.round(FARM_PLOT_BASE_COST * Math.pow(FARM_PLOT_COST_GROWTH, extraPlotsBought)); }
+  function barnCost() { return Math.round(FARM_BARN_UPGRADE_BASE_COST * Math.pow(FARM_BARN_UPGRADE_GROWTH, barnUpgradesBought)); }
+  function barnTotal() { return Object.values(barnStock).reduce((a, b) => a + b, 0); }
+
+  function buildOrder() {
+    const allProducts = farmAllProducts();
+    const ownedProductIds = FARM_PRODUCERS.filter(p => ownedProducers.has(p.id)).map(p => p.product.id);
+    const numProducts = randInt(1, 3);
+    const chosenIds = [];
+    for (let i = 0; i < numProducts; i++) {
+      // Mostly draw from crops the player already has (so orders stay
+      // fulfillable), but occasionally reach into locked crops too - that's
+      // the "bait" that motivates buying the next unlock.
+      let pool = (Math.random() < 0.72 && ownedProductIds.length) ? ownedProductIds : allProducts.map(p => p.id);
+      pool = pool.filter(id => !chosenIds.includes(id));
+      if (!pool.length) pool = allProducts.map(p => p.id).filter(id => !chosenIds.includes(id));
+      if (!pool.length) break;
+      chosenIds.push(pick(pool));
+    }
+    const requirements = chosenIds.map(id => {
+      const product = allProducts.find(p => p.id === id);
+      const qty = clamp(randInt(1, Math.round(14 / product.value) || 1), 1, 6);
+      return { productId: id, qty };
+    });
+    const rawValue = requirements.reduce((sum, r) => {
+      const product = allProducts.find(p => p.id === r.productId);
+      return sum + product.value * r.qty;
+    }, 0);
+    const reward = Math.round(rawValue * randRange(1.35, 1.8)) + 5;
+    const duration = randRange(45, 110) * 1000;
+    return {
+      id: 'o' + Math.random().toString(36).slice(2, 9),
+      requirements,
+      reward,
+      expiresAt: Date.now() + duration,
+      totalDuration: duration,
+    };
+  }
+
+  // Runs the game clock forward and returns true if anything structural
+  // happened (a stage transition, a harvest, an order expiring/refreshing).
+  // The caller only does a full re-render on a structural change; pure time
+  // passing is handled by the much cheaper updateTimers() instead, which is
+  // also what keeps clicks from ever landing on a DOM node that's mid-swap.
+  function tick(dtMs) {
+    const now = Date.now();
+    let changed = false;
+
+    dayAccum += dtMs;
+    if (dayAccum >= FARM_DAY_MS) { dayAccum -= FARM_DAY_MS; day++; changed = true; }
+
+    plots.forEach(plot => {
+      if (!plot.producerId) return;
+      const producer = farmProducerById(plot.producerId);
+      if (plot.stage === 'incubating') {
+        if (now >= plot.stageEnd) {
+          plot.stage = 'growing';
+          plot.stageStart = now;
+          plot.stageEnd = now + producer.growSeconds * 1000;
+          changed = true;
+        }
+      } else if (plot.stage === 'growing') {
+        if (now >= plot.stageEnd) {
+          if (barnTotal() < barnCapacity) {
+            barnStock[producer.product.id] = (barnStock[producer.product.id] || 0) + 1;
+            plot.stageStart = now;
+            plot.stageEnd = now + producer.growSeconds * 1000;
+          } else {
+            plot.stage = 'blocked';
+          }
+          changed = true;
+        }
+      } else if (plot.stage === 'blocked') {
+        if (barnTotal() < barnCapacity) {
+          barnStock[producer.product.id] = (barnStock[producer.product.id] || 0) + 1;
+          plot.stage = 'growing';
+          plot.stageStart = now;
+          plot.stageEnd = now + producer.growSeconds * 1000;
+          changed = true;
+        }
+      }
+    });
+
+    for (let i = 0; i < FARM_MARKET_SLOTS; i++) {
+      const order = marketSlots[i];
+      if (order) {
+        if (now >= order.expiresAt) {
+          marketSlots[i] = null;
+          restockRemaining[i] = FARM_RESTOCK_MS;
+          changed = true;
+        }
+      } else {
+        restockRemaining[i] -= dtMs;
+        if (restockRemaining[i] <= 0) { marketSlots[i] = buildOrder(); changed = true; }
+      }
+    }
+
+    return changed;
+  }
+
+  // Plants (or replants) a producer onto a plot - works on an empty plot or
+  // an already-occupied one (that's the "repurpose this plot" path), which
+  // resets whatever stage that plot was in. Nothing already harvested into
+  // the barn is affected either way.
+  function plantOnPlot(plotId, producerId) {
+    const plot = plots.find(p => p.id === plotId);
+    if (!plot || !ownedProducers.has(producerId)) return;
+    const producer = farmProducerById(producerId);
+    const now = Date.now();
+    plot.producerId = producerId;
+    if (producer.incubationSeconds > 0) {
+      plot.stage = 'incubating';
+      plot.stageStart = now;
+      plot.stageEnd = now + producer.incubationSeconds * 1000;
+    } else {
+      plot.stage = 'growing';
+      plot.stageStart = now;
+      plot.stageEnd = now + producer.growSeconds * 1000;
+    }
+  }
+
+  function clearPlot(plotId) {
+    const plot = plots.find(p => p.id === plotId);
+    if (!plot || !plot.producerId) return;
+    plot.producerId = null;
+    plot.stage = null;
+    showToast('Plot cleared — ready to replant!');
+  }
+
+  function buyPlot() {
+    const cost = plotCost();
+    if (money < cost) { showToast('Not enough money for a new plot!'); return; }
+    money -= cost;
+    extraPlotsBought++;
+    plots.push(makeEmptyPlot());
+  }
+
+  function upgradeBarn() {
+    const cost = barnCost();
+    if (money < cost) { showToast('Not enough money to expand the barn!'); return; }
+    money -= cost;
+    barnUpgradesBought++;
+    barnCapacity += FARM_BARN_UPGRADE_AMOUNT;
+  }
+
+  function buyProducer(producerId) {
+    if (ownedProducers.has(producerId)) return;
+    const producer = farmProducerById(producerId);
+    if (money < producer.cost) { showToast('Not enough money for that yet!'); return; }
+    money -= producer.cost;
+    ownedProducers.add(producerId);
+    showToast(`Unlocked ${producer.name}!`);
+  }
+
+  function sellProduct(productId, amount) {
+    const have = barnStock[productId] || 0;
+    const qty = amount === 'all' ? have : Math.min(have, amount);
+    if (qty <= 0) return;
+    const producer = farmProducerForProduct(productId);
+    barnStock[productId] = have - qty;
+    if (barnStock[productId] <= 0) delete barnStock[productId];
+    money += Math.round(qty * producer.product.value * FARM_SCRAP_MULTIPLIER);
+  }
+
+  function fulfillOrder(slotIndex) {
+    const order = marketSlots[slotIndex];
+    if (!order) return;
+    const canFulfill = order.requirements.every(r => (barnStock[r.productId] || 0) >= r.qty);
+    if (!canFulfill) { showToast('Missing ingredients for that order!'); return; }
+    order.requirements.forEach(r => {
+      barnStock[r.productId] -= r.qty;
+      if (barnStock[r.productId] <= 0) delete barnStock[r.productId];
+    });
+    money += order.reward;
+    marketSlots[slotIndex] = null;
+    restockRemaining[slotIndex] = FARM_RESTOCK_MS;
+    showToast(`+$${order.reward}!`);
+  }
+
+  async function resetFarm() {
+    const choice = await showMessageBox('Start a new farm? Your money, plots, and unlocks will all be reset.', ['Reset', 'Cancel']);
+    if (choice === 0) resetFarmState();
+  }
+
+  // A dedicated modal (appended straight to document.body, like
+  // showMessageBox) for picking what to plant on a plot - used for both an
+  // empty plot and for "repurposing" an already-planted one. Keeping this
+  // outside `container` means it's completely unaffected by the farm's own
+  // re-renders, so it can't ever be yanked out from under a click.
+  function openCropPicker(plotId) {
+    const plot = plots.find(p => p.id === plotId);
+    if (!plot) return;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'msgbox-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+
+    const box = document.createElement('div');
+    box.className = 'msgbox-box fm-picker-box';
+
+    const title = document.createElement('div');
+    title.className = 'msgbox-message';
+    title.textContent = plot.producerId ? 'Change the crop on this plot' : 'Choose a crop to plant';
+    box.appendChild(title);
+
+    const grid = document.createElement('div');
+    grid.className = 'fm-picker-grid';
+    FARM_PRODUCERS.filter(p => ownedProducers.has(p.id)).forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'fm-picker-modal-btn';
+      btn.innerHTML = `<span class="fm-picker-modal-emoji">${p.emoji}</span><span class="fm-picker-modal-name">${p.name}</span>`;
+      btn.addEventListener('click', () => {
+        plantOnPlot(plotId, p.id);
+        close();
+        render();
+      });
+      grid.appendChild(btn);
+    });
+    box.appendChild(grid);
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'msgbox-btn-row';
+    if (plot.producerId) {
+      const clearBtn = document.createElement('button');
+      clearBtn.className = 'msgbox-btn';
+      clearBtn.textContent = '🗑 Clear Plot';
+      clearBtn.addEventListener('click', () => { clearPlot(plotId); close(); render(); });
+      btnRow.appendChild(clearBtn);
+    }
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'msgbox-btn';
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.addEventListener('click', () => close());
+    btnRow.appendChild(cancelBtn);
+    box.appendChild(btnRow);
+
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    document.body.classList.add('msgbox-open');
+
+    function close() {
+      document.body.classList.remove('msgbox-open');
+      overlay.remove();
+    }
+  }
+
+  // ---- rendering ----
+  function renderOrderCard(order, i) {
+    const now = Date.now();
+    const remainingMs = Math.max(0, order.expiresAt - now);
+    const remainingPct = clamp(remainingMs / order.totalDuration, 0, 1) * 100;
+    const urgent = remainingMs < 10000;
+    const canFulfill = order.requirements.every(r => (barnStock[r.productId] || 0) >= r.qty);
+    const reqHtml = order.requirements.map(r => {
+      const product = farmAllProducts().find(p => p.id === r.productId);
+      const ok = (barnStock[r.productId] || 0) >= r.qty;
+      return `<span class="fm-req ${ok ? 'ok' : 'short'}">${product.emoji} x${r.qty}</span>`;
+    }).join('');
+    return `
+      <div class="fm-order-card ${urgent ? 'urgent' : ''} ${canFulfill ? 'fulfillable' : ''}">
+        <div class="fm-order-reqs">${reqHtml}</div>
+        <div class="fm-order-reward">+$${order.reward}</div>
+        <div class="fm-order-timer-track"><div class="fm-order-timer-fill" id="fm-order-fill-${i}" style="width:${remainingPct}%"></div></div>
+        <div class="fm-order-timer-label" id="fm-order-label-${i}">${formatSecs(remainingMs)}</div>
+        <button class="primary-btn fm-fulfill-btn" data-action="fulfill-order" data-slot="${i}" ${canFulfill ? '' : 'disabled'}>Fulfill</button>
+      </div>
+    `;
+  }
+
+  function renderPlotCard(plot) {
+    if (!plot.producerId) {
+      return `
+        <div class="fm-plot fm-plot-empty" data-action="open-picker" data-plot="${plot.id}">
+          <div class="fm-plot-plus">+</div>
+          <div class="fm-plot-label">Plant</div>
+        </div>
+      `;
+    }
+    const producer = farmProducerById(plot.producerId);
+    const changeBtn = `<button class="fm-plot-change" data-action="open-picker" data-plot="${plot.id}" title="Change crop">🔄</button>`;
+    if (plot.stage === 'blocked') {
+      return `
+        <div class="fm-plot fm-plot-blocked">
+          ${changeBtn}
+          <div class="fm-plot-emoji">${producer.product.emoji}</div>
+          <div class="fm-plot-warning">Barn full!</div>
+        </div>
+      `;
+    }
+    const now = Date.now();
+    const pct = clamp((now - plot.stageStart) / (plot.stageEnd - plot.stageStart), 0, 1) * 100;
+    const incubating = plot.stage === 'incubating';
+    const emoji = incubating ? (producer.sproutEmoji || '🌱') : producer.emoji;
+    return `
+      <div class="fm-plot fm-plot-growing">
+        ${changeBtn}
+        <div class="fm-plot-emoji">${emoji}</div>
+        ${incubating ? '<div class="fm-plot-stage">Sprouting</div>' : ''}
+        <div class="fm-plot-progress-track"><div class="fm-plot-progress-fill" id="fm-plot-fill-${plot.id}" style="width:${pct}%"></div></div>
+        <div class="fm-plot-timer" id="fm-plot-timer-${plot.id}">${formatSecs(plot.stageEnd - now)}</div>
+      </div>
+    `;
+  }
+
+  function renderStockItem(productId, count) {
+    const producer = farmProducerForProduct(productId);
+    return `
+      <div class="fm-stock-item">
+        <div class="fm-stock-emoji">${producer.product.emoji}</div>
+        <div class="fm-stock-count">x${count}</div>
+        <div class="fm-stock-actions">
+          <button class="chip-btn fm-stock-sell" data-action="sell-one" data-product="${productId}">Sell 1</button>
+          <button class="chip-btn fm-stock-sell" data-action="sell-all" data-product="${productId}">Sell All</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderShopItem(producer) {
+    const afford = money >= producer.cost;
+    return `
+      <div class="fm-shop-item">
+        <div class="fm-shop-emoji">${producer.emoji}</div>
+        <div class="fm-shop-name">${producer.name}</div>
+        <div class="fm-shop-produces">→ ${producer.product.emoji} ${producer.product.name} ($${producer.product.value}/ea)</div>
+        <button class="primary-btn" data-action="buy-producer" data-producer="${producer.id}" ${afford ? '' : 'disabled'}>Buy $${producer.cost}</button>
+      </div>
+    `;
+  }
+
+  // Full rebuild - only called after a structural change (a click, or a
+  // stage transition tick() reported). Cheap enough at this scale, and
+  // never called on a blind timer, which is what makes it click-safe.
+  function render() {
+    const stockEntries = Object.entries(barnStock);
+    container.innerHTML = `
+      <div class="fm-wrap">
+        <div class="fm-topbar">
+          <div class="fm-money">💰 $${money}</div>
+          <div class="fm-day">Day ${day}</div>
+          <button class="chip-btn" data-action="reset-farm">🔄 New Farm</button>
+        </div>
+
+        <div class="game-panel fm-section">
+          <div class="fm-section-title">🛒 Market Orders</div>
+          <div class="fm-market-row">
+            ${marketSlots.map((order, i) => order ? renderOrderCard(order, i) : `<div class="fm-order-card fm-order-empty">New order coming...</div>`).join('')}
+          </div>
+        </div>
+
+        <div class="game-panel fm-section">
+          <div class="fm-section-title">🌾 Field</div>
+          <div class="fm-plot-grid">
+            ${plots.map(renderPlotCard).join('')}
+            <button class="fm-plot fm-plot-buy" data-action="buy-plot">+ New Plot<br><span class="fm-plot-buy-cost">$${plotCost()}</span></button>
+          </div>
+        </div>
+
+        <div class="game-panel fm-section">
+          <div class="fm-section-title">🧺 Barn <span class="fm-barn-capacity">${barnTotal()}/${barnCapacity}</span></div>
+          <div class="fm-barn-track"><div class="fm-barn-fill" style="width:${clamp(barnTotal() / barnCapacity, 0, 1) * 100}%"></div></div>
+          <div class="fm-barn-stock-row">
+            ${stockEntries.length ? stockEntries.map(([pid, count]) => renderStockItem(pid, count)).join('') : '<div class="fm-barn-empty">Nothing in storage yet.</div>'}
+          </div>
+          <button class="chip-btn" data-action="upgrade-barn">+ Expand Barn ($${barnCost()})</button>
+        </div>
+
+        <div class="game-panel fm-section">
+          <div class="fm-section-title">🏪 Shop</div>
+          <div class="fm-shop-grid">
+            ${FARM_PRODUCERS.filter(p => !ownedProducers.has(p.id)).map(renderShopItem).join('') || '<div class="fm-shop-empty">You\'ve unlocked everything!</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Cheap per-tick refresh for pure time-passing: only touches progress-bar
+  // widths and countdown text on their existing DOM nodes (by id), so it
+  // never replaces a button a click might be mid-flight on.
+  function updateTimers() {
+    const now = Date.now();
+    plots.forEach(plot => {
+      if (!plot.producerId || plot.stage === 'blocked') return;
+      const fill = container.querySelector('#fm-plot-fill-' + plot.id);
+      const timer = container.querySelector('#fm-plot-timer-' + plot.id);
+      if (!fill || !timer) return;
+      const pct = clamp((now - plot.stageStart) / (plot.stageEnd - plot.stageStart), 0, 1) * 100;
+      fill.style.width = pct + '%';
+      timer.textContent = formatSecs(plot.stageEnd - now);
+    });
+    for (let i = 0; i < FARM_MARKET_SLOTS; i++) {
+      const order = marketSlots[i];
+      if (!order) continue;
+      const fill = container.querySelector('#fm-order-fill-' + i);
+      const label = container.querySelector('#fm-order-label-' + i);
+      if (!fill || !label) continue;
+      const remainingMs = Math.max(0, order.expiresAt - now);
+      fill.style.width = (clamp(remainingMs / order.totalDuration, 0, 1) * 100) + '%';
+      label.textContent = formatSecs(remainingMs);
+    }
+  }
+
+  container.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    const action = el.dataset.action;
+    if (action === 'open-picker') {
+      openCropPicker(el.dataset.plot);
+    } else if (action === 'buy-plot') {
+      buyPlot(); render();
+    } else if (action === 'upgrade-barn') {
+      upgradeBarn(); render();
+    } else if (action === 'sell-one') {
+      sellProduct(el.dataset.product, 1); render();
+    } else if (action === 'sell-all') {
+      sellProduct(el.dataset.product, 'all'); render();
+    } else if (action === 'fulfill-order') {
+      fulfillOrder(Number(el.dataset.slot)); render();
+    } else if (action === 'buy-producer') {
+      buyProducer(el.dataset.producer); render();
+    } else if (action === 'reset-farm') {
+      resetFarm().then(render);
+    }
+  });
+
+  const intervalId = setInterval(() => {
+    const changed = tick(FARM_TICK_MS);
+    if (changed) render(); else updateTimers();
+  }, FARM_TICK_MS);
+  render();
+
+  return function cleanup() {
+    clearInterval(intervalId);
+  };
+}
+
+
+
+renderHub();
+</script>
+</body>
+</html>

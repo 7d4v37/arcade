@@ -1,0 +1,2961 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minigame Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <div class="marquee">
+    <h1>Eli & Theo's Arcade</h1>
+  </div>
+  <button id="home-btn" class="back-btn" style="margin-top: 24px;" type="button" onclick="location.href='index.html'">← Home</button>
+  <div id="screen"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="scripts.js"></script>
+<script>
+/* =========================================================
+   GAME REGISTRY
+   Each entry describes one arcade tile. `init(container)` is called when the player opens that game; it should render
+   into `container` and return an optional cleanup function.
+   To add a new minigame later: write an init() function and add one entry here. That's the whole integration point.
+   ========================================================= */
+const GAMES = [
+  { id: 'tictactoe',   name: 'Tic-Tac-Toe',      icon: '❌', color: 'sky',       ready: true, init: initTicTacToe },
+  { id: 'connect4',    name: 'Connect 4',        icon: '🔴', color: 'grape',       ready: true, init: initConnect4 },
+  { id: 'snake',       name: 'Snake',            icon: '🐍', color: 'coral',      ready: true, init: initSnake },
+  { id: 'pong',        name: 'Paddle Wars',      icon: '🏓', color: 'tangerine',       ready: true, init: initPong },
+  { id: 'breakout',    name: 'Wall Smash',       icon: '🧱', color: 'sun',     ready: true, init: initBreakout },
+  { id: 'battleship',  name: 'Battleship',       icon: '🛳️', color: 'mint',     ready: true, init: initBattleship },
+  { id: 'pacman',      name: 'Banana Chase',     icon: '🐒', color: 'sky', ready: true, init: initBananaChase },
+  { id: 'dice',        name: 'Animal Yum',       icon: '🐾', color: 'grape',     ready: true, init: initAnimalYum },
+];
+
+
+/* =========================================================
+   TIC-TAC-TOE
+   Supports Player vs Player and Player vs Computer.
+   Computer uses minimax, so it never loses.
+   ========================================================= */
+function initTicTacToe(container) {
+  let mode = 'pvp'; // 'pvp' | 'easy' | 'medium' | 'hard'
+  let board = Array(9).fill(null);
+  let current = 'X'; // human is always X vs computer
+  let gameOver = false;
+
+  const wrap = document.createElement('div');
+
+  const toggleRow = document.createElement('div');
+  toggleRow.className = 'chip-toggle';
+  const pvpBtn = makeChip('2 Players', () => setMode('pvp'));
+  const easyBtn = makeChip('Vs Computer (Easy)', () => setMode('easy'));
+  const mediumBtn = makeChip('Vs Computer (Medium)', () => setMode('medium'));
+  const hardBtn = makeChip('Vs Computer (Hard)', () => setMode('hard'));
+  const modeBtns = { pvp: pvpBtn, easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  toggleRow.appendChild(pvpBtn);
+  toggleRow.appendChild(easyBtn);
+  toggleRow.appendChild(mediumBtn);
+  toggleRow.appendChild(hardBtn);
+  wrap.appendChild(toggleRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const boardEl = document.createElement('div');
+  boardEl.className = 'ttt-board';
+  const cellEls = [];
+  for (let i = 0; i < 9; i++) {
+    const cell = document.createElement('button');
+    cell.className = 'ttt-cell';
+    cell.addEventListener('click', () => handleMove(i));
+    boardEl.appendChild(cell);
+    cellEls.push(cell);
+  }
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'Play again';
+  restartBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(boardEl);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setMode(m) {
+    mode = m;
+    Object.entries(modeBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === m));
+    resetGame();
+  }
+  setMode('pvp');
+
+  function isComputerMode() {
+    return mode !== 'pvp';
+  }
+
+  function resetGame() {
+    board = Array(9).fill(null);
+    current = 'X';
+    gameOver = false;
+    render();
+  }
+
+  function handleMove(i) {
+    if (gameOver || board[i]) return;
+    if (isComputerMode() && current === 'O') return; // block clicks during computer turn
+    board[i] = current;
+    afterMove();
+
+    if (!gameOver && isComputerMode() && current === 'O') {
+      setTimeout(computerMove, 350);
+    }
+  }
+
+  function afterMove() {
+    const result = getWinner(board);
+    if (result) {
+      gameOver = true;
+      render(result.line);
+      status.textContent = result.winner
+        ? (isComputerMode()
+            ? (result.winner === 'X' ? 'You win! 🎉' : 'Computer wins!')
+            : `${result.winner} wins! 🎉`)
+        : "It's a draw!";
+      return;
+    }
+    current = current === 'X' ? 'O' : 'X';
+    render();
+  }
+
+  function computerMove() {
+    if (gameOver) return;
+    const emptyCells = board.map((v, idx) => (v ? null : idx)).filter(v => v !== null);
+    let i;
+    if (mode === 'easy') {
+      i = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    } else if (mode === 'medium') {
+      i = Math.random() < 0.5
+        ? emptyCells[Math.floor(Math.random() * emptyCells.length)]
+        : bestMove(board);
+    } else {
+      i = bestMove(board);
+    }
+    if (i !== -1 && i !== undefined) {
+      board[i] = 'O';
+      afterMove();
+    }
+  }
+
+  function render(winLine) {
+    cellEls.forEach((cell, i) => {
+      cell.textContent = board[i] || '';
+      cell.className = 'ttt-cell' + (board[i] === 'X' ? ' x' : board[i] === 'O' ? ' o' : '');
+      if (winLine && winLine.includes(i)) cell.classList.add('win');
+      cell.disabled = !!board[i] || gameOver || (isComputerMode() && current === 'O');
+    });
+    if (!gameOver) {
+      status.textContent = isComputerMode()
+        ? (current === 'X' ? 'Your turn (X)' : "Computer's turn...")
+        : `${current}'s turn`;
+    }
+  }
+
+  const LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  function getWinner(b) {
+    for (const line of LINES) {
+      const [a, c, d] = line;
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) {
+        return { winner: b[a], line };
+      }
+    }
+    if (b.every(v => v)) return { winner: null, line: null };
+    return null;
+  }
+
+  // Minimax: computer is 'O' (maximizing), human is 'X' (minimizing)
+  function bestMove(b) {
+    let best = -Infinity;
+    let move = -1;
+    for (let i = 0; i < 9; i++) {
+      if (!b[i]) {
+        b[i] = 'O';
+        const score = minimax(b, 0, false);
+        b[i] = null;
+        if (score > best) {
+          best = score;
+          move = i;
+        }
+      }
+    }
+    return move;
+  }
+
+  function minimax(b, depth, isMax) {
+    const result = getWinner(b);
+    if (result) {
+      if (result.winner === 'O') return 10 - depth;
+      if (result.winner === 'X') return depth - 10;
+      return 0;
+    }
+    if (isMax) {
+      let best = -Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (!b[i]) {
+          b[i] = 'O';
+          best = Math.max(best, minimax(b, depth + 1, false));
+          b[i] = null;
+        }
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (!b[i]) {
+          b[i] = 'X';
+          best = Math.min(best, minimax(b, depth + 1, true));
+          b[i] = null;
+        }
+      }
+      return best;
+    }
+  }
+}
+
+/* =========================================================
+   CONNECT 4
+   Supports Player vs Player and Player vs Computer.
+   Computer uses minimax with alpha-beta pruning and a
+   heuristic evaluation (it is strong but not unbeatable,
+   since full-depth search on a 7x6 board is too slow).
+   Human is always Red, computer/second player is Yellow.
+   ========================================================= */
+function initConnect4(container) {
+  const ROWS = 6, COLS = 7;
+  // Lower depth = fewer moves the computer looks ahead. randomChance = how
+  // often it ignores its own analysis and drops a piece anywhere, which is
+  // what makes Easy/Medium beatable for kids instead of just "slower Hard".
+  const DIFFICULTY = {
+    easy:   { depth: 1, randomChance: 0.6 },
+    medium: { depth: 3, randomChance: 0.2 },
+    hard:   { depth: 5, randomChance: 0 }
+  };
+  let mode = 'pvp'; // 'pvp' | 'easy' | 'medium' | 'hard'
+  let board, current, gameOver;
+
+  const wrap = document.createElement('div');
+
+  const toggleRow = document.createElement('div');
+  toggleRow.className = 'chip-toggle';
+  const pvpBtn = makeChip('2 Players', () => setMode('pvp'));
+  const easyBtn = makeChip('Vs Computer (Easy)', () => setMode('easy'));
+  const mediumBtn = makeChip('Vs Computer (Medium)', () => setMode('medium'));
+  const hardBtn = makeChip('Vs Computer (Hard)', () => setMode('hard'));
+  const modeBtns = { pvp: pvpBtn, easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  toggleRow.appendChild(pvpBtn);
+  toggleRow.appendChild(easyBtn);
+  toggleRow.appendChild(mediumBtn);
+  toggleRow.appendChild(hardBtn);
+  wrap.appendChild(toggleRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const frame = document.createElement('div');
+  frame.className = 'c4-frame';
+  const colEls = [];
+  const cellEls = [];
+  for (let c = 0; c < COLS; c++) {
+    const colEl = document.createElement('div');
+    colEl.className = 'c4-col';
+    colEl.addEventListener('click', () => handleMove(c));
+    const cellsInCol = [];
+    for (let r = 0; r < ROWS; r++) {
+      const cell = document.createElement('div');
+      cell.className = 'c4-cell';
+      const disc = document.createElement('div');
+      disc.className = 'c4-disc';
+      cell.appendChild(disc);
+      colEl.appendChild(cell);
+      cellsInCol.push(cell);
+    }
+    frame.appendChild(colEl);
+    colEls.push(colEl);
+    cellEls.push(cellsInCol);
+  }
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'Play again';
+  restartBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(frame);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setMode(m) {
+    mode = m;
+    Object.entries(modeBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === m));
+    resetGame();
+  }
+  setMode('pvp');
+
+  function isComputerMode() {
+    return mode !== 'pvp';
+  }
+
+  function resetGame() {
+    board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    current = 'R';
+    gameOver = false;
+    render();
+  }
+
+  function getOpenRow(b, col) {
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (!b[r][col]) return r;
+    }
+    return -1;
+  }
+
+  function handleMove(col) {
+    if (gameOver) return;
+    if (isComputerMode() && current === 'Y') return; // block clicks during computer turn
+    const row = getOpenRow(board, col);
+    if (row === -1) return;
+    board[row][col] = current;
+    afterMove();
+
+    if (!gameOver && isComputerMode() && current === 'Y') {
+      setTimeout(computerMove, 350);
+    }
+  }
+
+  function afterMove() {
+    const result = checkGameOver(board);
+    if (result) {
+      gameOver = true;
+      render(result.line);
+      status.textContent = result.winner
+        ? (isComputerMode()
+            ? (result.winner === 'R' ? 'You win! 🎉' : 'Computer wins!')
+            : `${result.winner === 'R' ? 'Red' : 'Yellow'} wins! 🎉`)
+        : "It's a draw!";
+      return;
+    }
+    current = current === 'R' ? 'Y' : 'R';
+    render();
+  }
+
+  function computerMove() {
+    if (gameOver) return;
+    const validCols = [];
+    for (let c = 0; c < COLS; c++) if (getOpenRow(board, c) !== -1) validCols.push(c);
+    const { depth, randomChance } = DIFFICULTY[mode] || DIFFICULTY.hard;
+    let chosen;
+    if (Math.random() < randomChance) {
+      chosen = validCols[Math.floor(Math.random() * validCols.length)];
+    } else {
+      const [col] = minimax(board, depth, -Infinity, Infinity, true);
+      chosen = col !== null && col !== undefined ? col : validCols[0];
+    }
+    const row = getOpenRow(board, chosen);
+    board[row][chosen] = 'Y';
+    afterMove();
+  }
+
+  function render(winLine) {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = cellEls[c][r];
+        const disc = cell.firstChild;
+        const val = board[r][c];
+        disc.className = 'c4-disc' + (val === 'R' ? ' red' : val === 'Y' ? ' yellow' : '');
+        cell.className = 'c4-cell';
+        if (winLine && winLine.some(([wr, wc]) => wr === r && wc === c)) {
+          cell.classList.add('win');
+        }
+      }
+    }
+    const blockInput = gameOver || (isComputerMode() && current === 'Y');
+    colEls.forEach(colEl => colEl.classList.toggle('disabled', blockInput));
+    if (!gameOver) {
+      status.textContent = isComputerMode()
+        ? (current === 'R' ? 'Your turn (Red)' : "Computer's turn...")
+        : `${current === 'R' ? 'Red' : 'Yellow'}'s turn`;
+    }
+  }
+
+  function checkGameOver(b) {
+    const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const piece = b[r][c];
+        if (!piece) continue;
+        for (const [dr, dc] of dirs) {
+          const line = [[r,c],[r+dr,c+dc],[r+2*dr,c+2*dc],[r+3*dr,c+3*dc]];
+          if (line.every(([rr, cc]) => rr>=0 && rr<ROWS && cc>=0 && cc<COLS && b[rr][cc] === piece)) {
+            return { winner: piece, line };
+          }
+        }
+      }
+    }
+    const full = b[0].every(v => v);
+    if (full) return { winner: null, line: null };
+    return null;
+  }
+
+  function scoreWindow(cells, piece) {
+    const opp = piece === 'Y' ? 'R' : 'Y';
+    const pieceCount = cells.filter(v => v === piece).length;
+    const oppCount = cells.filter(v => v === opp).length;
+    const emptyCount = cells.filter(v => !v).length;
+    let score = 0;
+    if (pieceCount === 4) score += 100;
+    else if (pieceCount === 3 && emptyCount === 1) score += 5;
+    else if (pieceCount === 2 && emptyCount === 2) score += 2;
+    if (oppCount === 3 && emptyCount === 1) score -= 4;
+    return score;
+  }
+
+  function evaluateBoard(b, piece) {
+    let score = 0;
+    const centerCol = Math.floor(COLS / 2);
+    const centerCount = b.filter(row => row[centerCol] === piece).length;
+    score += centerCount * 3;
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS - 3; c++) {
+        score += scoreWindow([b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]], piece);
+      }
+    }
+    for (let c = 0; c < COLS; c++) {
+      for (let r = 0; r < ROWS - 3; r++) {
+        score += scoreWindow([b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]], piece);
+      }
+    }
+    for (let r = 0; r < ROWS - 3; r++) {
+      for (let c = 0; c < COLS - 3; c++) {
+        score += scoreWindow([b[r][c], b[r+1][c+1], b[r+2][c+2], b[r+3][c+3]], piece);
+      }
+    }
+    for (let r = 3; r < ROWS; r++) {
+      for (let c = 0; c < COLS - 3; c++) {
+        score += scoreWindow([b[r][c], b[r-1][c+1], b[r-2][c+2], b[r-3][c+3]], piece);
+      }
+    }
+    return score;
+  }
+
+  // Minimax with alpha-beta pruning. AI is 'Y' (maximizing), human is 'R' (minimizing).
+  function minimax(b, depth, alpha, beta, maximizing) {
+    const validCols = [];
+    for (let c = 0; c < COLS; c++) if (getOpenRow(b, c) !== -1) validCols.push(c);
+    const result = checkGameOver(b);
+    const isTerminal = !!result || validCols.length === 0;
+
+    if (depth === 0 || isTerminal) {
+      if (isTerminal) {
+        if (result && result.winner === 'Y') return [null, 10000000];
+        if (result && result.winner === 'R') return [null, -10000000];
+        return [null, 0];
+      }
+      return [null, evaluateBoard(b, 'Y')];
+    }
+
+    if (maximizing) {
+      let value = -Infinity;
+      let bestCol = validCols[Math.floor(Math.random() * validCols.length)];
+      for (const col of validCols) {
+        const row = getOpenRow(b, col);
+        b[row][col] = 'Y';
+        const [, newScore] = minimax(b, depth - 1, alpha, beta, false);
+        b[row][col] = null;
+        if (newScore > value) { value = newScore; bestCol = col; }
+        alpha = Math.max(alpha, value);
+        if (alpha >= beta) break;
+      }
+      return [bestCol, value];
+    } else {
+      let value = Infinity;
+      let bestCol = validCols[Math.floor(Math.random() * validCols.length)];
+      for (const col of validCols) {
+        const row = getOpenRow(b, col);
+        b[row][col] = 'R';
+        const [, newScore] = minimax(b, depth - 1, alpha, beta, true);
+        b[row][col] = null;
+        if (newScore < value) { value = newScore; bestCol = col; }
+        beta = Math.min(beta, value);
+        if (alpha >= beta) break;
+      }
+      return [bestCol, value];
+    }
+  }
+}
+
+/* =========================================================
+   SNAKE
+   Real-time game loop using setInterval, rendered on canvas.
+   Controlled by arrow keys or the on-screen D-pad. Unlike the
+   click-to-place games above, this one returns a cleanup
+   function so the keyboard listener and timer are removed
+   when the player backs out to the hub.
+   ========================================================= */
+function initSnake(container) {
+  const GRID = 20;
+  const CELL = 18;
+  const SIZE = GRID * CELL;
+  const COLOR_BG = '#171533';
+  const COLOR_FOOD = '#ff6b6a';
+  const COLOR_HEAD = '#4fc3f7';
+  const COLOR_BODY = '#3ddc97';
+  const SPEEDS = { easy: 200, medium: 130, hard: 90 };
+
+  let speed = 'medium';
+  let edgeWrap = false;
+  let paused = true;
+  let snake, dir, nextDir, food, score, gameOver, timer;
+
+  const wrap = document.createElement('div');
+
+  const speedRow = document.createElement('div');
+  speedRow.className = 'chip-toggle';
+  const easyBtn = makeChip('Easy', () => setSpeed('easy'));
+  const mediumBtn = makeChip('Medium', () => setSpeed('medium'));
+  const hardBtn = makeChip('Hard', () => setSpeed('hard'));
+  const speedBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  speedRow.appendChild(easyBtn);
+  speedRow.appendChild(mediumBtn);
+  speedRow.appendChild(hardBtn);
+  wrap.appendChild(speedRow);
+
+  const optionRow = document.createElement('div');
+  optionRow.className = 'chip-toggle';
+  const wrapBtn = makeChip('Edge wrapping: Off', toggleWrap);
+  optionRow.appendChild(wrapBtn);
+  wrap.appendChild(optionRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'snake-canvas';
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'Play again';
+  restartBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(canvas);
+  panel.appendChild(dpad);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      if (gameOver) return;
+      if (paused) resumeGame();
+      setDir(dx, dy);
+    });
+    return b;
+  }
+
+  function setSpeed(s) {
+    speed = s;
+    Object.entries(speedBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === s));
+    resetGame();
+  }
+
+  function toggleWrap() {
+    edgeWrap = !edgeWrap;
+    wrapBtn.textContent = `Edge wrapping: ${edgeWrap ? 'On' : 'Off'}`;
+    wrapBtn.classList.toggle('active', edgeWrap);
+  }
+
+  function setDir(x, y) {
+    if (dir.x === -x && dir.y === -y) return; // no reversing into yourself
+    nextDir = { x, y };
+  }
+
+  function pauseGame() {
+    if (gameOver || paused) return;
+    paused = true;
+    clearInterval(timer);
+    status.textContent = `Paused — press any key to resume (Score: ${score})`;
+  }
+
+  function resumeGame() {
+    if (gameOver || !paused) return;
+    paused = false;
+    timer = setInterval(tick, SPEEDS[speed]);
+    status.textContent = `Score: ${score}`;
+  }
+
+  function keyHandler(e) {
+    const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    const isArrow = !!map[e.key];
+    if (gameOver) return;
+
+    if (paused) {
+      if (isArrow) e.preventDefault();
+      resumeGame();
+      if (isArrow) setDir(map[e.key][0], map[e.key][1]);
+      return;
+    }
+
+    if (isArrow) {
+      e.preventDefault();
+      setDir(map[e.key][0], map[e.key][1]);
+    } else {
+      pauseGame();
+    }
+  }
+  window.addEventListener('keydown', keyHandler);
+
+  function resetGame() {
+    snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+    dir = { x: 1, y: 0 };
+    nextDir = { x: 1, y: 0 };
+    score = 0;
+    gameOver = false;
+    paused = true;
+    placeFood();
+    status.textContent = 'Press any key to start';
+    if (timer) clearInterval(timer);
+    timer = null;
+    draw();
+  }
+  setSpeed('medium');
+
+  function placeFood() {
+    let pos;
+    do {
+      pos = { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) };
+    } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+    food = pos;
+  }
+
+  function tick() {
+    if (gameOver) return;
+    dir = nextDir;
+    let head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    if (edgeWrap) {
+      head = { x: (head.x + GRID) % GRID, y: (head.y + GRID) % GRID };
+    }
+    const hitsWall = !edgeWrap && (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID);
+    const hitsSelf = snake.some(s => s.x === head.x && s.y === head.y);
+    if (hitsWall || hitsSelf) {
+      endGame();
+      return;
+    }
+    snake.unshift(head);
+    if (head.x === food.x && head.y === food.y) {
+      score++;
+      placeFood();
+    } else {
+      snake.pop();
+    }
+    status.textContent = `Score: ${score}`;
+    draw();
+  }
+
+  function endGame() {
+    gameOver = true;
+    clearInterval(timer);
+    status.textContent = `Game over! Score: ${score}`;
+  }
+
+  function draw() {
+    ctx.fillStyle = COLOR_BG;
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    ctx.fillStyle = COLOR_FOOD;
+    ctx.fillRect(food.x * CELL + 2, food.y * CELL + 2, CELL - 4, CELL - 4);
+
+    snake.forEach((s, i) => {
+      ctx.fillStyle = i === 0 ? COLOR_HEAD : COLOR_BODY;
+      ctx.fillRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2);
+    });
+  }
+
+  return function cleanup() {
+    clearInterval(timer);
+    window.removeEventListener('keydown', keyHandler);
+  };
+}
+
+
+
+
+/* =========================================================
+   PADDLE WARS (Pong)
+   Classic paddle-and-ball. Two modes:
+     - vs Computer: you control the left paddle, an AI (with
+       three difficulty levels) controls the right paddle.
+     - 2 Player: simultaneous local multiplayer - Player 1 uses
+       W / S for the left paddle, Player 2 uses the Up / Down
+       arrow keys for the right paddle, both read every frame
+       so both can move at once.
+   Both modes also support touch: drag anywhere on the left/right
+   half of the court to steer that side's paddle (great for mobile,
+   and two people can drag at once on a touchscreen for 2 Player).
+   ========================================================= */
+function initPong(container) {
+  const W = 440, H = 280;
+  const PADDLE_W = 10, PADDLE_H = 60, PADDLE_MARGIN = 14;
+  const BALL_R = 6;
+  const WIN_SCORE = 7;
+  const BASE_BALL_SPEED = 230;   // px/sec
+  const MAX_BALL_SPEED = 520;
+  const SPEED_UP_FACTOR = 1.05;  // ball speeds up slightly on every paddle hit
+  const HUMAN_PADDLE_SPEED = 320; // px/sec, for keyboard control
+  const SERVE_DELAY = 0.65;       // seconds of pause before each serve
+  const AI_SETTINGS = {
+    easy:   { speed: 160, error: 46 },
+    medium: { speed: 235, error: 20 },
+    hard:   { speed: 330, error: 6 },
+  };
+
+  let mode = 'cpu';         // 'cpu' | '2p'
+  let difficulty = 'medium';
+  let leftPaddle, rightPaddle, ball, ballVel;
+  let leftScore, rightScore, gameOver, winnerText;
+  let serving = false, serveTimer = 0;
+  let aiTargetY = H / 2, aiRetargetTimer = 0;
+  let rafId = null, lastTime = null;
+
+  const heldKeys = new Set();
+  const touchSide = new Map();          // pointerId -> 'left' | 'right'
+  const touchTargetY = { left: null, right: null };
+
+  const wrap = document.createElement('div');
+
+  const modeRow = document.createElement('div');
+  modeRow.className = 'chip-toggle';
+  const cpuBtn = makeChip('vs Computer', () => setMode('cpu'));
+  const twoPBtn = makeChip('2 Player', () => setMode('2p'));
+  const modeBtns = { cpu: cpuBtn, '2p': twoPBtn };
+  cpuBtn.classList.add('active'); // vs Computer is the default mode
+  modeRow.appendChild(cpuBtn);
+  modeRow.appendChild(twoPBtn);
+  wrap.appendChild(modeRow);
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const easyBtn = makeChip('Easy', () => setDifficulty('easy'));
+  const mediumBtn = makeChip('Medium', () => setDifficulty('medium'));
+  const hardBtn = makeChip('Hard', () => setDifficulty('hard'));
+  const diffBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  mediumBtn.classList.add('active'); // medium is the default AI difficulty
+  diffRow.appendChild(easyBtn);
+  diffRow.appendChild(mediumBtn);
+  diffRow.appendChild(hardBtn);
+  wrap.appendChild(diffRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'pong-canvas';
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const hint = document.createElement('div');
+  hint.className = 'pong-hint';
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'Play again';
+  restartBtn.addEventListener('click', resetMatch);
+
+  panel.appendChild(status);
+  panel.appendChild(canvas);
+  panel.appendChild(hint);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setMode(m) {
+    mode = m;
+    Object.entries(modeBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === m));
+    diffRow.style.display = m === '2p' ? 'none' : 'flex';
+    updateHint();
+    resetMatch();
+  }
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === d));
+    resetMatch();
+  }
+
+  function updateHint() {
+    hint.textContent = mode === 'cpu'
+      ? 'You: ↑ / ↓ (or drag the court) — first to ' + WIN_SCORE + ' wins'
+      : 'P1: W / S  •  P2: ↑ / ↓ (or drag your half) — first to ' + WIN_SCORE + ' wins';
+  }
+
+  function keyDown(e) {
+    const codes = ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'];
+    if (codes.includes(e.code)) {
+      e.preventDefault();
+      heldKeys.add(e.code);
+    }
+  }
+  function keyUp(e) {
+    heldKeys.delete(e.code);
+  }
+  window.addEventListener('keydown', keyDown);
+  window.addEventListener('keyup', keyUp);
+
+  function canvasPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    const scaleY = H / rect.height;
+    return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+  }
+
+  function pointerDown(e) {
+    const p = canvasPoint(e);
+    const side = (mode === '2p' && p.x >= W / 2) ? 'right' : (mode === '2p' ? 'left' : 'left');
+    touchSide.set(e.pointerId, side);
+    touchTargetY[side] = p.y;
+    canvas.setPointerCapture(e.pointerId);
+  }
+  function pointerMove(e) {
+    const side = touchSide.get(e.pointerId);
+    if (!side) return;
+    touchTargetY[side] = canvasPoint(e).y;
+  }
+  function pointerUp(e) {
+    const side = touchSide.get(e.pointerId);
+    if (side) touchTargetY[side] = null;
+    touchSide.delete(e.pointerId);
+  }
+  canvas.addEventListener('pointerdown', pointerDown);
+  canvas.addEventListener('pointermove', pointerMove);
+  canvas.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('pointercancel', pointerUp);
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function resetMatch() {
+    leftScore = 0;
+    rightScore = 0;
+    gameOver = false;
+    winnerText = '';
+    touchSide.clear();
+    touchTargetY.left = null;
+    touchTargetY.right = null;
+    leftPaddle = { x: PADDLE_MARGIN, y: H / 2 - PADDLE_H / 2 };
+    rightPaddle = { x: W - PADDLE_MARGIN - PADDLE_W, y: H / 2 - PADDLE_H / 2 };
+    status.textContent = `${leftScore} - ${rightScore}`;
+    updateHint();
+    startServe();
+    if (rafId) cancelAnimationFrame(rafId);
+    lastTime = null;
+    rafId = requestAnimationFrame(loop);
+  }
+  setMode('cpu');
+
+  function startServe(towardLeft) {
+    ball = { x: W / 2, y: H / 2 };
+    const dir = towardLeft === undefined ? (Math.random() < 0.5 ? -1 : 1) : (towardLeft ? -1 : 1);
+    const angle = (Math.random() * 0.6 - 0.3); // gentle random launch angle
+    ballVel = { x: dir * BASE_BALL_SPEED * Math.cos(angle), y: BASE_BALL_SPEED * Math.sin(angle) };
+    serving = true;
+    serveTimer = SERVE_DELAY;
+  }
+
+  function loop(t) {
+    if (lastTime === null) lastTime = t;
+    let dt = (t - lastTime) / 1000;
+    dt = Math.min(dt, 0.05); // avoid big jumps if the tab was backgrounded
+    lastTime = t;
+
+    if (!gameOver) update(dt);
+    draw();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    movePaddle(leftPaddle, 'left', dt);
+    movePaddle(rightPaddle, 'right', dt);
+
+    if (serving) {
+      serveTimer -= dt;
+      if (serveTimer <= 0) serving = false;
+      return;
+    }
+
+    ball.x += ballVel.x * dt;
+    ball.y += ballVel.y * dt;
+
+    if (ball.y - BALL_R <= 0) {
+      ball.y = BALL_R;
+      ballVel.y *= -1;
+    } else if (ball.y + BALL_R >= H) {
+      ball.y = H - BALL_R;
+      ballVel.y *= -1;
+    }
+
+    handlePaddleCollision(leftPaddle, 1);
+    handlePaddleCollision(rightPaddle, -1);
+
+    if (ball.x + BALL_R < 0) {
+      scorePoint('right');
+    } else if (ball.x - BALL_R > W) {
+      scorePoint('left');
+    }
+  }
+
+  function movePaddle(paddle, side, dt) {
+    if (side === 'right' && mode === 'cpu') {
+      updateAI(dt);
+      return;
+    }
+    const touchY = touchTargetY[side];
+    if (touchY !== null && touchY !== undefined) {
+      paddle.y = clamp(touchY - PADDLE_H / 2, 0, H - PADDLE_H);
+      return;
+    }
+    let v = 0;
+    if (mode === 'cpu' && side === 'left') {
+      const up = heldKeys.has('ArrowUp') || heldKeys.has('KeyW');
+      const down = heldKeys.has('ArrowDown') || heldKeys.has('KeyS');
+      v = (down ? 1 : 0) - (up ? 1 : 0);
+    } else if (mode === '2p' && side === 'left') {
+      v = (heldKeys.has('KeyS') ? 1 : 0) - (heldKeys.has('KeyW') ? 1 : 0);
+    } else if (mode === '2p' && side === 'right') {
+      v = (heldKeys.has('ArrowDown') ? 1 : 0) - (heldKeys.has('ArrowUp') ? 1 : 0);
+    }
+    paddle.y = clamp(paddle.y + v * HUMAN_PADDLE_SPEED * dt, 0, H - PADDLE_H);
+  }
+
+  function updateAI(dt) {
+    const settings = AI_SETTINGS[difficulty];
+    aiRetargetTimer -= dt;
+    if (aiRetargetTimer <= 0) {
+      const noise = (Math.random() * 2 - 1) * settings.error;
+      aiTargetY = ball.y + noise;
+      aiRetargetTimer = 0.16 + Math.random() * 0.12;
+    }
+    const targetTop = clamp(aiTargetY - PADDLE_H / 2, 0, H - PADDLE_H);
+    const diff = targetTop - rightPaddle.y;
+    const maxStep = settings.speed * dt;
+    if (Math.abs(diff) <= maxStep) rightPaddle.y = targetTop;
+    else rightPaddle.y += Math.sign(diff) * maxStep;
+  }
+
+  function handlePaddleCollision(paddle, dirSign) {
+    const isLeft = dirSign === 1;
+    const withinX = isLeft
+      ? (ball.x - BALL_R <= paddle.x + PADDLE_W && ball.x - BALL_R >= paddle.x)
+      : (ball.x + BALL_R >= paddle.x && ball.x + BALL_R <= paddle.x + PADDLE_W);
+    if (!withinX) return;
+    const movingToward = isLeft ? ballVel.x < 0 : ballVel.x > 0;
+    if (!movingToward) return;
+    const withinY = ball.y + BALL_R >= paddle.y && ball.y - BALL_R <= paddle.y + PADDLE_H;
+    if (!withinY) return;
+
+    const relative = ((ball.y - (paddle.y + PADDLE_H / 2)) / (PADDLE_H / 2));
+    const bounceAngle = clamp(relative, -1, 1) * (Math.PI / 3.2); // up to ~56 degrees
+    const speed = Math.min(Math.hypot(ballVel.x, ballVel.y) * SPEED_UP_FACTOR, MAX_BALL_SPEED);
+    ballVel.x = dirSign * speed * Math.cos(bounceAngle);
+    ballVel.y = speed * Math.sin(bounceAngle);
+    ball.x = isLeft ? paddle.x + PADDLE_W + BALL_R : paddle.x - BALL_R;
+  }
+
+  function scorePoint(who) {
+    if (who === 'left') leftScore++; else rightScore++;
+    if (leftScore >= WIN_SCORE || rightScore >= WIN_SCORE) {
+      gameOver = true;
+      const leftName = mode === '2p' ? 'Player 1' : 'You';
+      const rightName = mode === '2p' ? 'Player 2' : 'Computer';
+      winnerText = (leftScore > rightScore ? leftName : rightName) + ' wins! 🎉';
+      status.textContent = winnerText + ` (${leftScore} - ${rightScore})`;
+      return;
+    }
+    startServe(who === 'left'); // serve toward whoever just lost the point
+    status.textContent = `${leftScore} - ${rightScore}`;
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171533';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(199, 195, 230, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 0);
+    ctx.lineTo(W / 2, H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = "bold 28px 'Baloo 2', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = 'rgba(253, 251, 247, 0.85)';
+    ctx.fillText(String(leftScore), W / 2 - 46, 14);
+    ctx.fillText(String(rightScore), W / 2 + 46, 14);
+
+    ctx.fillStyle = '#fdfbf7';
+    ctx.fillRect(leftPaddle.x, leftPaddle.y, PADDLE_W, PADDLE_H);
+    ctx.fillRect(rightPaddle.x, rightPaddle.y, PADDLE_W, PADDLE_H);
+
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffc93c';
+    ctx.fill();
+
+    if (gameOver) {
+      ctx.fillStyle = 'rgba(23, 21, 51, 0.72)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fdfbf7';
+      ctx.font = "bold 22px 'Baloo 2', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(winnerText, W / 2, H / 2);
+    }
+  }
+
+  return function cleanup() {
+    if (rafId) cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', keyDown);
+    window.removeEventListener('keyup', keyUp);
+    canvas.removeEventListener('pointerdown', pointerDown);
+    canvas.removeEventListener('pointermove', pointerMove);
+    canvas.removeEventListener('pointerup', pointerUp);
+    canvas.removeEventListener('pointercancel', pointerUp);
+  };
+}
+
+/* =========================================================
+   WALL SMASH (Breakout)
+   Single-player, oriented up/down: blocks fill the top of the
+   court, you steer a paddle along the bottom. Blocks come in
+   six "hardness" tiers (1-6 hits), each with its own color;
+   every hit knocks a tier off and recolors the block until it
+   breaks. A handful of gold power-up blocks are seeded into
+   each layout - break one and the ball turns into a Super Ball
+   for a few seconds, one-shotting every block it touches.
+   ========================================================= */
+function initBreakout(container) {
+  const W = 380, H = 480;
+  const BALL_R = 6;
+  const PADDLE_H = 12;
+  const PADDLE_MARGIN_BOTTOM = 20;
+  const BLOCK_TOP = 40;
+  const BLOCK_SIDE_MARGIN = 12;
+  const BLOCK_GAP = 4;
+  const BLOCK_H = 18;
+  const SPEED_UP_FACTOR = 1.03;   // ball speeds up slightly on every block hit
+  const MAX_BALL_SPEED = 480;
+  const HUMAN_PADDLE_SPEED = 360; // px/sec, for keyboard control
+  const SERVE_DELAY = 0.5;        // seconds the ball waits on the paddle before launch
+  const SUPER_BALL_DURATION = 8;  // seconds
+
+  const DIFFICULTY = {
+    easy:   { paddleW: 92, ballSpeed: 190, lives: 4 },
+    medium: { paddleW: 76, ballSpeed: 235, lives: 3 },
+    hard:   { paddleW: 60, ballSpeed: 285, lives: 2 },
+  };
+
+  const TIER_COLORS = {
+    1: '#ffffff',
+    2: '#fdff2d',
+    3: '#2dff3b',
+    4: '#2d86ff',
+    5: '#f52dff',
+    6: '#ff2d39',
+  };
+  const POWER_COLOR = '#ffd23f';
+  const LIFE_COLOR = '#3ddc97';
+
+  // Block layouts: one row per line, one character per block column.
+  // '0' = empty, '1'-'6' = a block with that many hit points (and that
+  // tier's color), 'x' = a power-up block (always breaks in one hit and
+  // triggers Super Ball mode), '+' = a power-up block that adds one life.
+  // Add more strings here for more variety - one is picked at random
+  // every new game / restart / difficulty change.
+  const LAYOUTS = [
+`11x1111111
+22222+2222
+3333333333
+4444444x44
+55+5555555
+6666666666`,
+`1234554321
+x34566543x
+3456+16543
+4561221654
+5612332165
+612344+216`,
+`12345612+4
+2345612345
+3456x23456
+456+234561
+5x12345612
+6123456123`
+  ];
+
+  let difficulty = 'medium';
+  let grid, blockRows, blockCols, blockW;
+  let paddle, ball, ballVel;
+  let score, lives, gameOver, won;
+  let serving = false, serveTimer = 0;
+  let superActive = false, superTimeLeft = 0;
+  let rafId = null, lastTime = null;
+
+  const heldKeys = new Set();
+  let touchTargetX = null;
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const easyBtn = makeChip('Easy', () => setDifficulty('easy'));
+  const mediumBtn = makeChip('Medium', () => setDifficulty('medium'));
+  const hardBtn = makeChip('Hard', () => setDifficulty('hard'));
+  const diffBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  mediumBtn.classList.add('active'); // medium is the default difficulty
+  diffRow.appendChild(easyBtn);
+  diffRow.appendChild(mediumBtn);
+  diffRow.appendChild(hardBtn);
+  wrap.appendChild(diffRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'breakout-canvas';
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const hint = document.createElement('div');
+  hint.className = 'breakout-hint';
+  hint.textContent = '← / → or A / D to move — drag the court on touch';
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'Play again';
+  restartBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(canvas);
+  panel.appendChild(hint);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === d));
+    resetGame();
+  }
+
+  function keyDown(e) {
+    const codes = ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'];
+    if (codes.includes(e.code)) {
+      e.preventDefault();
+      heldKeys.add(e.code);
+    }
+  }
+  function keyUp(e) {
+    heldKeys.delete(e.code);
+  }
+  window.addEventListener('keydown', keyDown);
+  window.addEventListener('keyup', keyUp);
+
+  function canvasPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    return (e.clientX - rect.left) * scaleX;
+  }
+  function pointerDown(e) {
+    touchTargetX = canvasPoint(e);
+    canvas.setPointerCapture(e.pointerId);
+  }
+  function pointerMove(e) {
+    if (touchTargetX === null) return;
+    touchTargetX = canvasPoint(e);
+  }
+  function pointerUp() {
+    touchTargetX = null;
+  }
+  canvas.addEventListener('pointerdown', pointerDown);
+  canvas.addEventListener('pointermove', pointerMove);
+  canvas.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('pointercancel', pointerUp);
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  // Parses a layout string into a grid of { hp, power } cells (or null
+  // for empty gaps), plus the row/column count that defines its shape.
+  function parseLayout(str) {
+    const lines = str.split('\n').map(l => l.replace(/\r$/, '')).filter(l => l.length > 0);
+    const rows = lines.length;
+    const cols = lines[0].length;
+    const g = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const ch = lines[r][c] || '0';
+        if (ch === '0') row.push(null);
+        else if (ch === 'x' || ch === 'X') row.push({ hp: 1, power: 'super' });
+        else if (ch === '+') row.push({ hp: 1, power: 'life' });
+        else {
+          const hp = parseInt(ch, 10);
+          row.push(hp > 0 ? { hp, power: false } : null);
+        }
+      }
+      g.push(row);
+    }
+    return { rows, cols, grid: g };
+  }
+
+  function blockRect(r, c) {
+    return {
+      x: BLOCK_SIDE_MARGIN + c * (blockW + BLOCK_GAP),
+      y: BLOCK_TOP + r * (BLOCK_H + BLOCK_GAP),
+      w: blockW,
+      h: BLOCK_H,
+    };
+  }
+
+  function resetGame() {
+    const layoutStr = LAYOUTS[Math.floor(Math.random() * LAYOUTS.length)];
+    const parsed = parseLayout(layoutStr);
+    grid = parsed.grid;
+    blockRows = parsed.rows;
+    blockCols = parsed.cols;
+    blockW = (W - 2 * BLOCK_SIDE_MARGIN - (blockCols - 1) * BLOCK_GAP) / blockCols;
+
+    const settings = DIFFICULTY[difficulty];
+    paddle = { x: W / 2 - settings.paddleW / 2, y: H - PADDLE_MARGIN_BOTTOM - PADDLE_H, w: settings.paddleW };
+
+    score = 0;
+    lives = settings.lives;
+    gameOver = false;
+    won = false;
+    superActive = false;
+    superTimeLeft = 0;
+    touchTargetX = null;
+
+    launchServe();
+    updateStatus();
+
+    if (rafId) cancelAnimationFrame(rafId);
+    lastTime = null;
+    rafId = requestAnimationFrame(loop);
+  }
+  setDifficulty('medium');
+
+  function launchServe() {
+    ball = { x: paddle.x + paddle.w / 2, y: paddle.y - BALL_R - 1 };
+    const settings = DIFFICULTY[difficulty];
+    const angle = -Math.PI / 2 + (Math.random() * 0.7 - 0.35); // mostly upward, slight random tilt
+    ballVel = { x: settings.ballSpeed * Math.cos(angle), y: settings.ballSpeed * Math.sin(angle) };
+    serving = true;
+    serveTimer = SERVE_DELAY;
+  }
+
+  function loop(t) {
+    if (lastTime === null) lastTime = t;
+    let dt = (t - lastTime) / 1000;
+    dt = Math.min(dt, 0.05);
+    lastTime = t;
+
+    if (!gameOver) update(dt);
+    draw();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    movePaddle(dt);
+
+    if (superActive) {
+      superTimeLeft -= dt;
+      if (superTimeLeft <= 0) {
+        superActive = false;
+        updateStatus();
+      }
+    }
+
+    if (serving) {
+      ball.x = paddle.x + paddle.w / 2;
+      ball.y = paddle.y - BALL_R - 1;
+      serveTimer -= dt;
+      if (serveTimer <= 0) serving = false;
+      return;
+    }
+
+    ball.x += ballVel.x * dt;
+    ball.y += ballVel.y * dt;
+
+    if (ball.x - BALL_R <= 0) {
+      ball.x = BALL_R;
+      ballVel.x *= -1;
+    } else if (ball.x + BALL_R >= W) {
+      ball.x = W - BALL_R;
+      ballVel.x *= -1;
+    }
+    if (ball.y - BALL_R <= 0) {
+      ball.y = BALL_R;
+      ballVel.y *= -1;
+    }
+
+    checkBlockCollision();
+    checkPaddleCollision();
+
+    if (ball.y - BALL_R > H) {
+      loseLife();
+    }
+  }
+
+  function movePaddle(dt) {
+    if (touchTargetX !== null) {
+      paddle.x = clamp(touchTargetX - paddle.w / 2, 0, W - paddle.w);
+      return;
+    }
+    const left = heldKeys.has('ArrowLeft') || heldKeys.has('KeyA');
+    const right = heldKeys.has('ArrowRight') || heldKeys.has('KeyD');
+    const v = (right ? 1 : 0) - (left ? 1 : 0);
+    paddle.x = clamp(paddle.x + v * HUMAN_PADDLE_SPEED * dt, 0, W - paddle.w);
+  }
+
+  function checkBlockCollision() {
+    for (let r = 0; r < blockRows; r++) {
+      for (let c = 0; c < blockCols; c++) {
+        const block = grid[r][c];
+        if (!block) continue;
+        const rect = blockRect(r, c);
+        if (!circleRectOverlap(ball.x, ball.y, BALL_R, rect)) continue;
+        bounceOffRect(rect);
+        applyBlockHit(block, r, c);
+        return; // resolve at most one block per frame
+      }
+    }
+  }
+
+  function circleRectOverlap(cx, cy, r, rect) {
+    const closestX = clamp(cx, rect.x, rect.x + rect.w);
+    const closestY = clamp(cy, rect.y, rect.y + rect.h);
+    const dx = cx - closestX, dy = cy - closestY;
+    return (dx * dx + dy * dy) < r * r;
+  }
+
+  function bounceOffRect(rect) {
+    const centerX = rect.x + rect.w / 2;
+    const centerY = rect.y + rect.h / 2;
+    const dx = ball.x - centerX;
+    const dy = ball.y - centerY;
+    const overlapX = (rect.w / 2 + BALL_R) - Math.abs(dx);
+    const overlapY = (rect.h / 2 + BALL_R) - Math.abs(dy);
+    if (overlapX < overlapY) {
+      ballVel.x *= -1;
+      ball.x += Math.sign(dx || 1) * overlapX;
+    } else {
+      ballVel.y *= -1;
+      ball.y += Math.sign(dy || 1) * overlapY;
+    }
+    const speed = Math.min(Math.hypot(ballVel.x, ballVel.y) * SPEED_UP_FACTOR, MAX_BALL_SPEED);
+    const angle = Math.atan2(ballVel.y, ballVel.x);
+    ballVel.x = speed * Math.cos(angle);
+    ballVel.y = speed * Math.sin(angle);
+  }
+
+  function applyBlockHit(block, r, c) {
+    if (block.power === 'super') {
+      grid[r][c] = null;
+      activateSuperBall();
+      score += 5;
+    } else if (block.power === 'life') {
+      grid[r][c] = null;
+      lives++;
+      score += 5;
+    } else if (superActive) {
+      grid[r][c] = null;
+      score += block.hp * 10;
+    } else {
+      block.hp--;
+      if (block.hp <= 0) {
+        grid[r][c] = null;
+        score += 10;
+      } else {
+        score += 5;
+      }
+    }
+    updateStatus();
+    if (allBlocksCleared()) endGame(true);
+  }
+
+  function allBlocksCleared() {
+    for (let r = 0; r < blockRows; r++) {
+      for (let c = 0; c < blockCols; c++) {
+        if (grid[r][c]) return false;
+      }
+    }
+    return true;
+  }
+
+  function activateSuperBall() {
+    superActive = true;
+    superTimeLeft = SUPER_BALL_DURATION;
+  }
+
+  function checkPaddleCollision() {
+    if (ballVel.y <= 0) return; // only catch the ball on its way down
+    const withinX = ball.x + BALL_R >= paddle.x && ball.x - BALL_R <= paddle.x + paddle.w;
+    const withinY = ball.y + BALL_R >= paddle.y && ball.y - BALL_R <= paddle.y + PADDLE_H;
+    if (!withinX || !withinY) return;
+
+    const relative = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+    const bounceAngle = clamp(relative, -1, 1) * (Math.PI / 3); // up to 60 degrees off vertical
+    const speed = Math.hypot(ballVel.x, ballVel.y);
+    ballVel.x = speed * Math.sin(bounceAngle);
+    ballVel.y = -Math.abs(speed * Math.cos(bounceAngle));
+    ball.y = paddle.y - BALL_R;
+  }
+
+  function loseLife() {
+    lives--;
+    if (lives <= 0) {
+      endGame(false);
+      return;
+    }
+    launchServe();
+    updateStatus();
+  }
+
+  function endGame(playerWon) {
+    gameOver = true;
+    won = playerWon;
+    status.textContent = playerWon
+      ? `You smashed the whole wall! 🎉 Score: ${score}`
+      : `Out of balls! Score: ${score}`;
+  }
+
+  function updateStatus() {
+    if (gameOver) return;
+    const superNote = superActive ? `  ⚡ Super Ball! (${Math.ceil(superTimeLeft)}s)` : '';
+    status.textContent = `Score: ${score}   Lives: ${lives}${superNote}`;
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171533';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let r = 0; r < blockRows; r++) {
+      for (let c = 0; c < blockCols; c++) {
+        const block = grid[r][c];
+        if (!block) continue;
+        const rect = blockRect(r, c);
+        ctx.fillStyle = block.power === 'super' ? POWER_COLOR
+          : block.power === 'life' ? LIFE_COLOR
+          : TIER_COLORS[block.hp];
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.strokeStyle = 'rgba(23, 21, 51, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
+        if (block.power === 'super') {
+          ctx.fillStyle = '#171533';
+          ctx.font = "bold 11px 'Baloo 2', sans-serif";
+          ctx.fillText('⚡', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+        } else if (block.power === 'life') {
+          ctx.fillStyle = '#171533';
+          ctx.font = "bold 11px 'Baloo 2', sans-serif";
+          ctx.fillText('❤', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+        } else if (block.hp >= 2) {
+          ctx.fillStyle = 'rgba(23, 21, 51, 0.65)';
+          ctx.font = "bold 10px 'Baloo 2', sans-serif";
+          ctx.fillText(String(block.hp), rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+        }
+      }
+    }
+
+    ctx.fillStyle = '#fdfbf7';
+    ctx.fillRect(paddle.x, paddle.y, paddle.w, PADDLE_H);
+
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
+    ctx.fillStyle = superActive ? '#ff8a3d' : '#ffc93c';
+    ctx.fill();
+    if (superActive) {
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, BALL_R + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 138, 61, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    if (gameOver) {
+      ctx.fillStyle = 'rgba(23, 21, 51, 0.72)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fdfbf7';
+      ctx.font = "bold 20px 'Baloo 2', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(won ? 'Wall cleared! 🎉' : 'Out of balls!', W / 2, H / 2 - 12);
+      ctx.font = "bold 16px 'Baloo 2', sans-serif";
+      ctx.fillText(`Score: ${score}`, W / 2, H / 2 + 14);
+    }
+  }
+
+  return function cleanup() {
+    if (rafId) cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', keyDown);
+    window.removeEventListener('keyup', keyUp);
+    canvas.removeEventListener('pointerdown', pointerDown);
+    canvas.removeEventListener('pointermove', pointerMove);
+    canvas.removeEventListener('pointerup', pointerUp);
+    canvas.removeEventListener('pointercancel', pointerUp);
+  };
+}
+
+
+/* =========================================================
+   BANANA CHASE
+   A Pac-Man-style clone: a monkey collects bananas around a
+   maze while spiders chase him using shortest-path (BFS)
+   movement, with a little randomness mixed in so it stays
+   beatable.
+
+   MAP FORMAT
+   The maze is authored as a plain text string, one row per
+   line. Each character maps to a tile:
+     '#'  wall
+     ' '  blank walkable tile
+     'b'  walkable tile with a banana
+     'w'  walkable tile with a watermelon (power-up)
+     's'  a spider's starting tile (also walkable)
+     'm'  the monkey's starting tile (also walkable)
+   Line count (rows) and line length (columns) can vary per
+   map - whatever the string's shape is becomes the grid size.
+   Add more strings to the MAPS array below and one is picked
+   at random each time a game starts. If a border row/column
+   is left open (no '#') instead of walled off, that opening
+   becomes a tunnel: walking off that edge wraps the monkey
+   (or a spider) around to the opposite side of the grid.
+
+   WATERMELON POWER-UP
+   Walking onto a 'w' tile scares the spiders for a short time:
+   they flee from the monkey instead of hunting him, and if the
+   monkey bumps into a scared spider it gets sent back to its
+   starting tile instead of ending the game.
+   ========================================================= */
+function initBananaChase(container) {
+  const CELL = 22;
+  const MONKEY_TICK_MS = 210;   // monkey moves at a moderate, slightly-faster-than-spider pace
+  const SPIDER_TICK_MS = 340;   // roughly half the speed of the original single shared tick (170ms)
+  const SPIDER_WAKE_SCORE = 10; // spiders stay put until this many bananas are collected
+  const SPIDER_RANDOM_CHANCE = 0.15;
+  const SPIDER_COUNTS = { easy: 1, medium: 3, hard: 5 };
+  const WATERMELON_DURATION_MS = 6000; // how long spiders stay scared
+  const DIRS = [{ x: 0, y: -1 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 1, y: 0 }];
+
+  // A few hand-authored maps - add as many as you like, one is
+  // chosen at random on every new game / restart / difficulty change.
+  const MAPS = [
+`###################
+#wbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbsbsbsbsbsbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbmbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbw#
+###################`,
+`###################
+#bbbbbbbbbbbbbbbbw#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+bbbbbsbsbsbsbsbbbbb
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbmbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#wbbbbbbbbbbbbbbbb#
+###################`,
+`#########b#########
+#wbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+bbbbbbbbbbbbbbbbbbb
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbsbsbsbsbsbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbmbbbbbbbb#
+#b#b#b#b#b#b#b#b#b#
+#bbbbbbbbbbbbbbbbw#
+#########b#########`
+  ];
+
+  let difficulty = 'medium';
+  let ROWS, COLS, SIZE_W, SIZE_H;
+  let maze, bananas, watermelons, monkey, monkeyDir, monkeyNextDir, spiders, score, gameOver;
+  let scaredActive = false;
+  let monkeyTimer, spiderTimer, scaredTimer;
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const easyBtn = makeChip('Easy (1 spider)', () => setDifficulty('easy'));
+  const mediumBtn = makeChip('Medium (3 spiders)', () => setDifficulty('medium'));
+  const hardBtn = makeChip('Hard (5 spiders)', () => setDifficulty('hard'));
+  const diffBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  diffRow.appendChild(easyBtn);
+  diffRow.appendChild(mediumBtn);
+  diffRow.appendChild(hardBtn);
+  wrap.appendChild(diffRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'banana-canvas';
+  const ctx = canvas.getContext('2d');
+
+  const dpad = document.createElement('div');
+  dpad.className = 'dpad';
+  const upBtn = makeDpadBtn('dpad-up', '↑', 0, -1);
+  const leftBtn = makeDpadBtn('dpad-left', '←', -1, 0);
+  const rightBtn = makeDpadBtn('dpad-right', '→', 1, 0);
+  const downBtn = makeDpadBtn('dpad-down', '↓', 0, 1);
+  dpad.appendChild(upBtn);
+  dpad.appendChild(leftBtn);
+  dpad.appendChild(rightBtn);
+  dpad.appendChild(downBtn);
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'Play again';
+  restartBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(canvas);
+  panel.appendChild(dpad);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === d));
+    resetGame();
+  }
+
+  function makeDpadBtn(cls, label, dx, dy) {
+    const b = document.createElement('button');
+    b.className = 'dpad-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', () => { monkeyNextDir = { x: dx, y: dy }; });
+    return b;
+  }
+
+  function keyHandler(e) {
+    const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (map[e.key]) {
+      e.preventDefault();
+      monkeyNextDir = { x: map[e.key][0], y: map[e.key][1] };
+    }
+  }
+  window.addEventListener('keydown', keyHandler);
+
+  // Parses a map string into a grid plus the tile/entity data it encodes.
+  function parseMap(str) {
+    const lines = str.split('\n').map(l => l.replace(/\r$/, '')).filter(l => l.length > 0);
+    const rows = lines.length;
+    const cols = lines[0].length;
+    const grid = [];
+    const bananaTiles = new Set();
+    const watermelonTiles = new Set();
+    let monkeyStart = null;
+    const spiderStarts = [];
+
+    for (let r = 0; r < rows; r++) {
+      const line = lines[r];
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const ch = line[c] || ' ';
+        const key = r + ',' + c;
+        if (ch === '#') {
+          row.push(1);
+          continue;
+        }
+        row.push(0);
+        if (ch === 'b') bananaTiles.add(key);
+        else if (ch === 'w') watermelonTiles.add(key);
+        else if (ch === 's') spiderStarts.push({ x: c, y: r });
+        else if (ch === 'm') monkeyStart = { x: c, y: r };
+      }
+      grid.push(row);
+    }
+
+    return { grid, rows, cols, bananaTiles, watermelonTiles, monkeyStart, spiderStarts };
+  }
+
+  // Wrapping helpers: any row/col is folded back into range, so moving off
+  // one edge lands on the opposite edge. Whether that move is actually
+  // allowed still depends on the wrapped tile not being a wall - so a
+  // walled-off border behaves exactly as before, and only a genuine gap
+  // in the border acts as a tunnel.
+  function wrapRow(r) { return ((r % ROWS) + ROWS) % ROWS; }
+  function wrapCol(c) { return ((c % COLS) + COLS) % COLS; }
+
+  // Returns the wrapped destination tile for a move from pos in direction
+  // dir, or null if that tile is a wall (i.e. the move is blocked).
+  function stepFrom(pos, dir) {
+    const nr = wrapRow(pos.y + dir.y);
+    const nc = wrapCol(pos.x + dir.x);
+    if (maze[nr][nc] === 1) return null;
+    return { x: nc, y: nr };
+  }
+
+  function resetGame() {
+    const mapStr = MAPS[Math.floor(Math.random() * MAPS.length)];
+    const parsed = parseMap(mapStr);
+
+    maze = parsed.grid;
+    ROWS = parsed.rows;
+    COLS = parsed.cols;
+    SIZE_W = COLS * CELL;
+    SIZE_H = ROWS * CELL;
+    canvas.width = SIZE_W;
+    canvas.height = SIZE_H;
+
+    bananas = new Set(parsed.bananaTiles);
+    watermelons = new Set(parsed.watermelonTiles);
+
+    monkey = parsed.monkeyStart ? { x: parsed.monkeyStart.x, y: parsed.monkeyStart.y } : { x: 1, y: 1 };
+    monkeyDir = { x: 0, y: 0 };
+    monkeyNextDir = { x: 0, y: 0 };
+    bananas.delete(monkey.y + ',' + monkey.x);
+    watermelons.delete(monkey.y + ',' + monkey.x);
+
+    const numSpiders = SPIDER_COUNTS[difficulty];
+    spiders = parsed.spiderStarts.slice(0, numSpiders).map(p => ({ x: p.x, y: p.y, start: { x: p.x, y: p.y } }));
+    spiders.forEach(s => {
+      bananas.delete(s.y + ',' + s.x);
+      watermelons.delete(s.y + ',' + s.x);
+    });
+
+    score = 0;
+    gameOver = false;
+    scaredActive = false;
+    if (scaredTimer) { clearTimeout(scaredTimer); scaredTimer = null; }
+    status.textContent = `Collect ${SPIDER_WAKE_SCORE} bananas before the spiders wake up!`;
+    if (monkeyTimer) clearInterval(monkeyTimer);
+    if (spiderTimer) clearInterval(spiderTimer);
+    monkeyTimer = setInterval(monkeyTick, MONKEY_TICK_MS);
+    spiderTimer = setInterval(spiderTick, SPIDER_TICK_MS);
+    draw();
+  }
+  setDifficulty('medium');
+
+  function monkeyTick() {
+    if (gameOver) return;
+
+    const turn = stepFrom(monkey, monkeyNextDir);
+    if (turn) monkeyDir = monkeyNextDir;
+    const moved = stepFrom(monkey, monkeyDir);
+    if (moved) monkey = moved;
+
+    const key = monkey.y + ',' + monkey.x;
+    if (bananas.has(key)) {
+      bananas.delete(key);
+      score++;
+    }
+    if (watermelons.has(key)) {
+      watermelons.delete(key);
+      activatePower();
+    }
+
+    const hitIdx = spiders.findIndex(s => s.x === monkey.x && s.y === monkey.y);
+    if (hitIdx !== -1) {
+      if (scaredActive) {
+        respawnSpider(spiders[hitIdx]);
+        score += 2;
+      } else {
+        endGame(false);
+        return;
+      }
+    }
+    if (bananas.size === 0) {
+      endGame(true);
+      return;
+    }
+    draw();
+    updateStatus();
+  }
+
+  function spiderTick() {
+    if (gameOver) return;
+    if (score < SPIDER_WAKE_SCORE) return; // spiders stay asleep until the wake threshold
+
+    moveSpiders();
+
+    const hitIdx = spiders.findIndex(s => s.x === monkey.x && s.y === monkey.y);
+    if (hitIdx !== -1) {
+      if (scaredActive) {
+        respawnSpider(spiders[hitIdx]);
+        score += 2;
+        updateStatus();
+      } else {
+        endGame(false);
+        return;
+      }
+    }
+    draw();
+  }
+
+  function moveSpiders() {
+    // While scared, compute one shared "distance from monkey" map so every
+    // spider can flee toward whichever open neighbor is farthest away.
+    const fleeDist = scaredActive ? bfsDistances(monkey) : null;
+    spiders.forEach(s => {
+      let dir;
+      if (Math.random() < SPIDER_RANDOM_CHANCE) {
+        dir = randomValidDir(s);
+      } else if (scaredActive) {
+        dir = fleeNextStep(s, fleeDist);
+      } else {
+        dir = bfsNextStep(s, monkey);
+      }
+      if (dir) {
+        const moved = stepFrom(s, dir);
+        if (moved) { s.x = moved.x; s.y = moved.y; }
+      }
+    });
+  }
+
+  function randomValidDir(pos) {
+    const valid = DIRS.filter(d => stepFrom(pos, d));
+    if (valid.length === 0) return null;
+    return valid[Math.floor(Math.random() * valid.length)];
+  }
+
+  // Breadth-first search from a spider to the monkey; returns the direction
+  // of the first step along the shortest path.
+  function bfsNextStep(start, goal) {
+    const key = (x, y) => x + ',' + y;
+    const visited = new Set([key(start.x, start.y)]);
+    const queue = [{ x: start.x, y: start.y, first: null }];
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur.x === goal.x && cur.y === goal.y) {
+        return cur.first || { x: 0, y: 0 };
+      }
+      for (const d of DIRS) {
+        const next = stepFrom(cur, d);
+        if (!next) continue;
+        const k = key(next.x, next.y);
+        if (visited.has(k)) continue;
+        visited.add(k);
+        queue.push({ x: next.x, y: next.y, first: cur.first || d });
+      }
+    }
+    return null;
+  }
+
+  // Breadth-first search of distances from `start` to every reachable tile.
+  // Used to figure out which direction leads a scared spider farthest away.
+  function bfsDistances(start) {
+    const key = (x, y) => x + ',' + y;
+    const dist = new Map([[key(start.x, start.y), 0]]);
+    const queue = [{ x: start.x, y: start.y }];
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      const d = dist.get(key(cur.x, cur.y));
+      for (const dir of DIRS) {
+        const next = stepFrom(cur, dir);
+        if (!next) continue;
+        const k = key(next.x, next.y);
+        if (dist.has(k)) continue;
+        dist.set(k, d + 1);
+        queue.push(next);
+      }
+    }
+    return dist;
+  }
+
+  // Picks the direction that moves `pos` toward the farthest tile from the
+  // monkey, according to the precomputed distance map.
+  function fleeNextStep(pos, distMap) {
+    const key = (x, y) => x + ',' + y;
+    let bestDist = -1;
+    let candidates = [];
+    DIRS.forEach(d => {
+      const next = stepFrom(pos, d);
+      if (!next) return;
+      const dist = distMap.get(key(next.x, next.y));
+      if (dist === undefined) return;
+      if (dist > bestDist) {
+        bestDist = dist;
+        candidates = [d];
+      } else if (dist === bestDist) {
+        candidates.push(d);
+      }
+    });
+    if (candidates.length === 0) return randomValidDir(pos);
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  function respawnSpider(spider) {
+    spider.x = spider.start.x;
+    spider.y = spider.start.y;
+  }
+
+  function activatePower() {
+    scaredActive = true;
+    if (scaredTimer) clearTimeout(scaredTimer);
+    scaredTimer = setTimeout(() => {
+      scaredActive = false;
+      scaredTimer = null;
+      draw();
+      updateStatus();
+    }, WATERMELON_DURATION_MS);
+    updateStatus();
+  }
+
+  function updateStatus() {
+    if (gameOver) return;
+    if (score < SPIDER_WAKE_SCORE) {
+      status.textContent = `Collect ${SPIDER_WAKE_SCORE - score} more before the spiders wake up! Score: ${score}`;
+    } else if (scaredActive) {
+      status.textContent = `🍉 Spiders are running scared! Score: ${score}`;
+    } else {
+      status.textContent = `Bananas collected: ${score}`;
+    }
+  }
+
+  function endGame(playerWon) {
+    gameOver = true;
+    clearInterval(monkeyTimer);
+    clearInterval(spiderTimer);
+    if (scaredTimer) { clearTimeout(scaredTimer); scaredTimer = null; }
+    status.textContent = playerWon
+      ? `You collected every banana! 🎉 Score: ${score}`
+      : `A spider caught you! Score: ${score}`;
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#171533';
+    ctx.fillRect(0, 0, SIZE_W, SIZE_H);
+
+    ctx.fillStyle = '#2a2560';
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (maze[r][c] === 1) ctx.fillRect(c * CELL + 1, r * CELL + 1, CELL - 2, CELL - 2);
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = `${Math.floor(CELL * 0.6)}px sans-serif`;
+    bananas.forEach(k => {
+      const [r, c] = k.split(',').map(Number);
+      ctx.fillText('🍌', c * CELL + CELL / 2, r * CELL + CELL / 2);
+    });
+    watermelons.forEach(k => {
+      const [r, c] = k.split(',').map(Number);
+      ctx.fillText('🍉', c * CELL + CELL / 2, r * CELL + CELL / 2);
+    });
+
+    ctx.font = `${Math.floor(CELL * 0.85)}px sans-serif`;
+    spiders.forEach(s => ctx.fillText(scaredActive ? '👻' : '🕷️', s.x * CELL + CELL / 2, s.y * CELL + CELL / 2));
+
+    ctx.font = `${Math.floor(CELL * 0.9)}px sans-serif`;
+    ctx.fillText('🐒', monkey.x * CELL + CELL / 2, monkey.y * CELL + CELL / 2);
+  }
+
+  return function cleanup() {
+    clearInterval(monkeyTimer);
+    clearInterval(spiderTimer);
+    if (scaredTimer) clearTimeout(scaredTimer);
+    window.removeEventListener('keydown', keyHandler);
+  };
+}
+
+/* =========================================================
+   BATTLESHIP
+   Player vs computer only. Difficulty affects two independent
+   things at once, as requested:
+   1. How smart the computer's shots are (random on Easy; on
+      Medium/Hard it hunts adjacent cells after a hit to finish
+      off a ship; on Hard it additionally avoids cells next to
+      its own past misses while searching for a new ship).
+   2. How much the game tells the player about their own shots
+      against the hidden computer fleet (full ship names on
+      Easy, an unnamed sink count on Medium, just "Hit!" with
+      no sink info at all on Hard).
+   Note: feedback about the COMPUTER's shots against the
+   player's own board is always fully shown, since the player
+   can already see their own ship layout regardless of mode.
+   ========================================================= */
+const BS_SHIPS = [
+  { id: 'carrier', name: 'Carrier', size: 5 },
+  { id: 'battleship', name: 'Battleship', size: 4 },
+  { id: 'cruiser', name: 'Cruiser', size: 3 },
+  { id: 'submarine', name: 'Submarine', size: 3 },
+  { id: 'destroyer', name: 'Destroyer', size: 2 },
+];
+const BS_SIZE = 10;
+
+function initBattleship(container) {
+  let difficulty = 'easy';
+  let phase = 'placement'; // 'placement' | 'battle'
+  let playerBoard, computerBoard, playerShips, computerShips;
+  let gameOver, isPlayerTurn, sunkCount;
+  let activeShipId, orientation, hoverCell;
+  const placementCellEls = [];
+  const ownCellEls = [];
+  const enemyCellEls = [];
+  const shipChipEls = {};
+
+  const wrap = document.createElement('div');
+
+  const diffRow = document.createElement('div');
+  diffRow.className = 'chip-toggle';
+  const easyBtn = makeChip('Easy', () => setDifficulty('easy'));
+  const mediumBtn = makeChip('Medium', () => setDifficulty('medium'));
+  const hardBtn = makeChip('Hard', () => setDifficulty('hard'));
+  const diffBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
+  diffRow.appendChild(easyBtn);
+  diffRow.appendChild(mediumBtn);
+  diffRow.appendChild(hardBtn);
+  wrap.appendChild(diffRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  /* ---------------- Placement phase UI ---------------- */
+  const placementSection = document.createElement('div');
+  placementSection.style.display = 'flex';
+  placementSection.style.flexDirection = 'column';
+  placementSection.style.alignItems = 'center';
+  placementSection.style.gap = '16px';
+
+  const placementHint = document.createElement('div');
+  placementHint.className = 'bs-placement-hint';
+  placementHint.textContent = 'Pick a ship below, then click the grid to place it. Click a placed ship to move or rotate it.';
+  placementSection.appendChild(placementHint);
+
+  const placementGrid = document.createElement('div');
+  placementGrid.className = 'bs-grid';
+  for (let r = 0; r < BS_SIZE; r++) {
+    const rowEls = [];
+    for (let c = 0; c < BS_SIZE; c++) {
+      const cell = document.createElement('button');
+      cell.className = 'bs-cell placeable';
+      cell.addEventListener('mouseenter', () => { hoverCell = { r, c }; renderPlacementBoard(); });
+      cell.addEventListener('mouseleave', () => { hoverCell = null; renderPlacementBoard(); });
+      cell.addEventListener('click', () => handlePlacementClick(r, c));
+      placementGrid.appendChild(cell);
+      rowEls.push(cell);
+    }
+    placementCellEls.push(rowEls);
+  }
+  placementSection.appendChild(placementGrid);
+
+  const shipChipRow = document.createElement('div');
+  shipChipRow.className = 'chip-toggle';
+  BS_SHIPS.forEach(meta => {
+    const chip = makeChip(shipLabel(meta, false), () => {
+      activeShipId = meta.id;
+      renderShipChips();
+      renderPlacementBoard();
+    });
+    shipChipEls[meta.id] = chip;
+    shipChipRow.appendChild(chip);
+  });
+  placementSection.appendChild(shipChipRow);
+
+  const actionRow = document.createElement('div');
+  actionRow.className = 'chip-toggle';
+  const rotateBtn = makeChip('Rotate ⤾', () => {
+    orientation = orientation === 'h' ? 'v' : 'h';
+    renderPlacementBoard();
+  });
+  const randomizeBtn = makeChip('Randomize remaining', () => {
+    placeRemainingRandomly();
+    renderPlacementBoard();
+    renderShipChips();
+    updateStartBtn();
+  });
+  const clearBtn = makeChip('Clear all', () => {
+    playerBoard = createEmptyBoard();
+    playerShips = {};
+    renderPlacementBoard();
+    renderShipChips();
+    updateStartBtn();
+  });
+  actionRow.appendChild(rotateBtn);
+  actionRow.appendChild(randomizeBtn);
+  actionRow.appendChild(clearBtn);
+  placementSection.appendChild(actionRow);
+
+  const startBtn = document.createElement('button');
+  startBtn.className = 'primary-btn';
+  startBtn.textContent = 'Start Battle';
+  startBtn.addEventListener('click', startBattle);
+  placementSection.appendChild(startBtn);
+
+  panel.appendChild(placementSection);
+
+  /* ---------------- Battle phase UI ---------------- */
+  const battleSection = document.createElement('div');
+  battleSection.style.display = 'none';
+  battleSection.style.flexDirection = 'column';
+  battleSection.style.alignItems = 'center';
+  battleSection.style.gap = '20px';
+
+  const boards = document.createElement('div');
+  boards.className = 'bs-boards';
+
+  // Enemy board is listed first so it renders above the player's own board.
+  const enemyCol = document.createElement('div');
+  enemyCol.className = 'bs-board-col';
+  const enemyTitle = document.createElement('div');
+  enemyTitle.className = 'bs-board-title';
+  enemyTitle.textContent = 'Enemy Waters';
+  const enemyGrid = document.createElement('div');
+  enemyGrid.className = 'bs-grid';
+
+  const ownCol = document.createElement('div');
+  ownCol.className = 'bs-board-col';
+  const ownTitle = document.createElement('div');
+  ownTitle.className = 'bs-board-title';
+  ownTitle.textContent = 'Your Fleet';
+  const ownGrid = document.createElement('div');
+  ownGrid.className = 'bs-grid';
+
+  for (let r = 0; r < BS_SIZE; r++) {
+    const ownRowEls = [];
+    const enemyRowEls = [];
+    for (let c = 0; c < BS_SIZE; c++) {
+      const ownCell = document.createElement('div');
+      ownCell.className = 'bs-cell';
+      ownGrid.appendChild(ownCell);
+      ownRowEls.push(ownCell);
+
+      const enemyCell = document.createElement('button');
+      enemyCell.className = 'bs-cell enemy';
+      enemyCell.addEventListener('click', () => handleEnemyClick(r, c));
+      enemyGrid.appendChild(enemyCell);
+      enemyRowEls.push(enemyCell);
+    }
+    ownCellEls.push(ownRowEls);
+    enemyCellEls.push(enemyRowEls);
+  }
+
+  enemyCol.appendChild(enemyTitle);
+  enemyCol.appendChild(enemyGrid);
+  ownCol.appendChild(ownTitle);
+  ownCol.appendChild(ownGrid);
+  boards.appendChild(enemyCol);
+  boards.appendChild(ownCol);
+  battleSection.appendChild(boards);
+
+  const newGameBtn = document.createElement('button');
+  newGameBtn.className = 'primary-btn';
+  newGameBtn.textContent = 'New game';
+  newGameBtn.addEventListener('click', resetToPlacement);
+  battleSection.appendChild(newGameBtn);
+
+  panel.appendChild(battleSection);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  /* ---------------- Shared helpers ---------------- */
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function shipLabel(meta, placed) {
+    return `${meta.name} (${meta.size})${placed ? ' ✓' : ''}`;
+  }
+
+  function setDifficulty(d) {
+    difficulty = d;
+    Object.entries(diffBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === d));
+  }
+  setDifficulty('easy');
+
+  function inBounds(r, c) {
+    return r >= 0 && r < BS_SIZE && c >= 0 && c < BS_SIZE;
+  }
+
+  function createEmptyBoard() {
+    return Array.from({ length: BS_SIZE }, () =>
+      Array.from({ length: BS_SIZE }, () => ({ shipId: null, hit: false }))
+    );
+  }
+
+  function placeFleet(board) {
+    const ships = {};
+    BS_SHIPS.forEach(meta => {
+      let placed = false;
+      while (!placed) {
+        const horizontal = Math.random() < 0.5;
+        const r = Math.floor(Math.random() * (horizontal ? BS_SIZE : BS_SIZE - meta.size + 1));
+        const c = Math.floor(Math.random() * (horizontal ? BS_SIZE - meta.size + 1 : BS_SIZE));
+        const cells = [];
+        for (let i = 0; i < meta.size; i++) {
+          cells.push(horizontal ? { r, c: c + i } : { r: r + i, c });
+        }
+        if (cells.every(p => board[p.r][p.c].shipId === null)) {
+          cells.forEach(p => { board[p.r][p.c].shipId = meta.id; });
+          ships[meta.id] = { name: meta.name, size: meta.size, cells, hits: 0 };
+          placed = true;
+        }
+      }
+    });
+    return ships;
+  }
+
+  function fireAt(board, ships, r, c) {
+    const cell = board[r][c];
+    if (cell.hit) return { result: 'already' };
+    cell.hit = true;
+    if (cell.shipId) {
+      const ship = ships[cell.shipId];
+      ship.hits++;
+      return { result: 'hit', shipId: cell.shipId, shipName: ship.name, sunk: ship.hits >= ship.size };
+    }
+    return { result: 'miss' };
+  }
+
+  function allSunk(ships) {
+    return Object.values(ships).every(s => s.hits >= s.size);
+  }
+
+  /* ---------------- Placement phase logic ---------------- */
+  function firstUnplacedShipId() {
+    const found = BS_SHIPS.find(meta => !playerShips[meta.id]);
+    return found ? found.id : null;
+  }
+
+  function resetToPlacement() {
+    phase = 'placement';
+    playerBoard = createEmptyBoard();
+    playerShips = {};
+    activeShipId = BS_SHIPS[0].id;
+    orientation = 'h';
+    hoverCell = null;
+    battleSection.style.display = 'none';
+    placementSection.style.display = 'flex';
+    status.textContent = 'Place your fleet to begin!';
+    renderPlacementBoard();
+    renderShipChips();
+    updateStartBtn();
+  }
+
+  function shipCellsFrom(meta, r, c, orient) {
+    const cells = [];
+    for (let i = 0; i < meta.size; i++) {
+      cells.push(orient === 'h' ? { r, c: c + i } : { r: r + i, c });
+    }
+    return cells;
+  }
+
+  function canPlace(cells, excludeShipId) {
+    return cells.every(p => {
+      if (!inBounds(p.r, p.c)) return false;
+      const occ = playerBoard[p.r][p.c].shipId;
+      return occ === null || occ === excludeShipId;
+    });
+  }
+
+  function handlePlacementClick(r, c) {
+    // Clicking an already-placed ship selects it for moving/rotating instead of placing the active ship on top of it.
+    const existingId = playerBoard[r][c].shipId;
+    if (existingId && existingId !== activeShipId) {
+      activeShipId = existingId;
+      renderShipChips();
+      renderPlacementBoard();
+      return;
+    }
+    if (!activeShipId) return;
+    const meta = BS_SHIPS.find(s => s.id === activeShipId);
+    const cells = shipCellsFrom(meta, r, c, orientation);
+    if (!canPlace(cells, activeShipId)) return;
+
+    // Clear the ship's previous cells (if it was already placed) before committing the new position.
+    if (playerShips[activeShipId]) {
+      playerShips[activeShipId].cells.forEach(p => { playerBoard[p.r][p.c].shipId = null; });
+    }
+    cells.forEach(p => { playerBoard[p.r][p.c].shipId = activeShipId; });
+    playerShips[activeShipId] = { name: meta.name, size: meta.size, cells, hits: 0 };
+
+    activeShipId = firstUnplacedShipId();
+    renderShipChips();
+    renderPlacementBoard();
+    updateStartBtn();
+  }
+
+  function placeRemainingRandomly() {
+    BS_SHIPS.forEach(meta => {
+      if (playerShips[meta.id]) return;
+      let placed = false;
+      while (!placed) {
+        const horizontal = Math.random() < 0.5;
+        const r = Math.floor(Math.random() * (horizontal ? BS_SIZE : BS_SIZE - meta.size + 1));
+        const c = Math.floor(Math.random() * (horizontal ? BS_SIZE - meta.size + 1 : BS_SIZE));
+        const cells = shipCellsFrom(meta, r, c, horizontal ? 'h' : 'v');
+        if (canPlace(cells, meta.id)) {
+          cells.forEach(p => { playerBoard[p.r][p.c].shipId = meta.id; });
+          playerShips[meta.id] = { name: meta.name, size: meta.size, cells, hits: 0 };
+          placed = true;
+        }
+      }
+    });
+    activeShipId = firstUnplacedShipId();
+  }
+
+  function renderShipChips() {
+    BS_SHIPS.forEach(meta => {
+      const chip = shipChipEls[meta.id];
+      chip.textContent = shipLabel(meta, !!playerShips[meta.id]);
+      chip.classList.toggle('active', meta.id === activeShipId);
+    });
+  }
+
+  function updateStartBtn() {
+    const allPlaced = Object.keys(playerShips).length >= BS_SHIPS.length;
+    startBtn.disabled = !allPlaced;
+    placementHint.textContent = allPlaced
+      ? 'All ships placed! Click Start Battle, or click a ship to reposition it.'
+      : 'Pick a ship below, then click the grid to place it. Click a placed ship to move or rotate it.';
+  }
+
+  function renderPlacementBoard() {
+    let previewCells = [];
+    let previewValid = false;
+    if (activeShipId && hoverCell) {
+      const meta = BS_SHIPS.find(s => s.id === activeShipId);
+      previewCells = shipCellsFrom(meta, hoverCell.r, hoverCell.c, orientation);
+      previewValid = canPlace(previewCells, activeShipId);
+    }
+    for (let r = 0; r < BS_SIZE; r++) {
+      for (let c = 0; c < BS_SIZE; c++) {
+        const el = placementCellEls[r][c];
+        el.className = 'bs-cell placeable';
+        if (playerBoard[r][c].shipId) el.classList.add('ship');
+        const inPreview = previewCells.some(p => p.r === r && p.c === c);
+        if (inPreview) el.classList.add(previewValid ? 'preview-valid' : 'preview-invalid');
+      }
+    }
+  }
+
+  /* ---------------- Battle phase logic ---------------- */
+  function startBattle() {
+    if (Object.keys(playerShips).length < BS_SHIPS.length) return;
+    computerBoard = createEmptyBoard();
+    computerShips = placeFleet(computerBoard);
+    gameOver = false;
+    isPlayerTurn = true;
+    sunkCount = 0;
+    phase = 'battle';
+    placementSection.style.display = 'none';
+    battleSection.style.display = 'flex';
+    status.textContent = 'Fire at the enemy waters to begin!';
+    renderBattleBoards();
+    updateEnemyClickability();
+  }
+
+  function handleEnemyClick(r, c) {
+    if (!isPlayerTurn || gameOver) return;
+    if (computerBoard[r][c].hit) return;
+    const result = fireAt(computerBoard, computerShips, r, c);
+    renderBattleBoards();
+    showPlayerShotMessage(result);
+    if (allSunk(computerShips)) {
+      endGame(true);
+      return;
+    }
+    isPlayerTurn = false;
+    updateEnemyClickability();
+    setTimeout(computerTurn, 600);
+  }
+
+  function showPlayerShotMessage(result) {
+    if (result.result === 'miss') {
+      status.textContent = 'Miss!';
+      return;
+    }
+    if (difficulty === 'easy') {
+      if (result.sunk) {
+        sunkCount++;
+        status.textContent = `Hit and sunk the ${result.shipName}! (${sunkCount}/${BS_SHIPS.length} sunk)`;
+      } else {
+        status.textContent = 'Hit!';
+      }
+    } else if (difficulty === 'medium') {
+      if (result.sunk) {
+        sunkCount++;
+        status.textContent = `Hit and sunk a ship! (${sunkCount}/${BS_SHIPS.length} sunk)`;
+      } else {
+        status.textContent = 'Hit!';
+      }
+    } else {
+      status.textContent = 'Hit!';
+    }
+  }
+
+  function computerTurn() {
+    if (gameOver) return;
+    const { r, c } = getAIShot();
+    const result = fireAt(playerBoard, playerShips, r, c);
+    renderBattleBoards();
+    if (result.result === 'hit') {
+      status.textContent = result.sunk
+        ? `Computer hit and sank your ${result.shipName}!`
+        : 'Computer hit your ship!';
+    } else {
+      status.textContent = 'Computer missed!';
+    }
+    if (allSunk(playerShips)) {
+      endGame(false);
+      return;
+    }
+    isPlayerTurn = true;
+    updateEnemyClickability();
+  }
+
+  // ---- Computer AI ----
+  function isAdjacentToMiss(board, r, c) {
+    const neighbors = [{ r: r - 1, c }, { r: r + 1, c }, { r, c: c - 1 }, { r, c: c + 1 }];
+    return neighbors.some(p => inBounds(p.r, p.c) && board[p.r][p.c].hit && board[p.r][p.c].shipId === null);
+  }
+
+  function getExtensionCandidates(hitCells, board) {
+    let cands;
+    if (hitCells.length === 1) {
+      const { r, c } = hitCells[0];
+      cands = [{ r: r - 1, c }, { r: r + 1, c }, { r, c: c - 1 }, { r, c: c + 1 }];
+    } else {
+      const rows = hitCells.map(h => h.r);
+      const cols = hitCells.map(h => h.c);
+      if (rows.every(r => r === rows[0])) {
+        const r = rows[0];
+        cands = [{ r, c: Math.min(...cols) - 1 }, { r, c: Math.max(...cols) + 1 }];
+      } else {
+        const c = cols[0];
+        cands = [{ r: Math.min(...rows) - 1, c }, { r: Math.max(...rows) + 1, c }];
+      }
+    }
+    return cands.filter(p => inBounds(p.r, p.c) && !board[p.r][p.c].hit);
+  }
+
+  function getAIShot() {
+    const board = playerBoard, ships = playerShips;
+
+    if (difficulty !== 'easy') {
+      let candidates = [];
+      Object.keys(ships).forEach(id => {
+        const ship = ships[id];
+        if (ship.hits > 0 && ship.hits < ship.size) {
+          const hitCells = ship.cells.filter(p => board[p.r][p.c].hit);
+          candidates = candidates.concat(getExtensionCandidates(hitCells, board));
+        }
+      });
+      const seen = new Set();
+      candidates = candidates.filter(p => {
+        const k = p.r + ',' + p.c;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      if (candidates.length) {
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      }
+    }
+
+    const untried = [];
+    for (let r = 0; r < BS_SIZE; r++) {
+      for (let c = 0; c < BS_SIZE; c++) {
+        if (!board[r][c].hit) untried.push({ r, c });
+      }
+    }
+    if (difficulty === 'hard') {
+      const safe = untried.filter(p => !isAdjacentToMiss(board, p.r, p.c));
+      const pool = safe.length ? safe : untried;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    return untried[Math.floor(Math.random() * untried.length)];
+  }
+
+  function updateEnemyClickability() {
+    enemyGrid.classList.toggle('disabled', !isPlayerTurn || gameOver);
+  }
+
+  function endGame(playerWon) {
+    gameOver = true;
+    isPlayerTurn = false;
+    updateEnemyClickability();
+    renderBattleBoards();
+    status.textContent = playerWon
+      ? 'You sank the entire enemy fleet! 🎉 You win!'
+      : 'The computer sank your entire fleet!';
+  }
+
+  function renderBattleBoards() {
+    for (let r = 0; r < BS_SIZE; r++) {
+      for (let c = 0; c < BS_SIZE; c++) {
+        const ownEl = ownCellEls[r][c];
+        const ownCell = playerBoard[r][c];
+        ownEl.className = 'bs-cell';
+        ownEl.textContent = '';
+        if (ownCell.shipId) ownEl.classList.add('ship');
+        if (ownCell.hit) {
+          ownEl.classList.add(ownCell.shipId ? 'hit' : 'miss');
+          if (ownCell.shipId) {
+            ownEl.textContent = '💥';
+            if (playerShips[ownCell.shipId].hits >= playerShips[ownCell.shipId].size) {
+              ownEl.classList.add('sunk');
+            }
+          }
+        }
+
+        const enemyEl = enemyCellEls[r][c];
+        const enemyCell = computerBoard[r][c];
+        enemyEl.className = 'bs-cell enemy';
+        enemyEl.textContent = '';
+        if (enemyCell.hit) {
+          enemyEl.classList.add(enemyCell.shipId ? 'hit' : 'miss');
+          if (enemyCell.shipId) {
+            enemyEl.textContent = '💥';
+            const sunk = computerShips[enemyCell.shipId].hits >= computerShips[enemyCell.shipId].size;
+            if (sunk && difficulty !== 'hard') enemyEl.classList.add('sunk');
+          }
+        } else if (gameOver && enemyCell.shipId) {
+          enemyEl.classList.add('ship');
+        }
+      }
+    }
+  }
+
+  resetToPlacement();
+}
+
+
+
+/* =========================================================
+   ANIMAL YUM
+   A 2-player dice game in the style of Yahtzee's upper
+   section: instead of numbered dice, each of the 5 dice shows
+   one of 6 animal faces. Each turn, a player gets up to 3
+   rolls, choosing which dice to hold between rolls, then must
+   score into one of their own 6 (still-empty) categories - the
+   score is simply how many of the 5 dice show that animal.
+   The game ends once both players have filled all 6 categories
+   on their own scorecard; higher total wins.
+   ========================================================= */
+const YZ_ANIMALS = [
+  { id: 'monkey', icon: '🐵', name: 'Monkeys' },
+  { id: 'dog', icon: '🐶', name: 'Dogs' },
+  { id: 'cat', icon: '🐱', name: 'Cats' },
+  { id: 'lion', icon: '🦁', name: 'Lions' },
+  { id: 'frog', icon: '🐸', name: 'Frogs' },
+  { id: 'panda', icon: '🐼', name: 'Pandas' },
+];
+
+function initAnimalYum(container) {
+  let numPlayers = 2;
+  let players, current, dice, rollsUsed, gameOver;
+  let cellEls = [];
+  const dieEls = [];
+  let totalEls = [];
+
+  const wrap = document.createElement('div');
+
+  const countRow = document.createElement('div');
+  countRow.className = 'chip-toggle';
+  const countBtns = {};
+  [1, 2, 3, 4].forEach(n => {
+    const label = n === 1 ? '1 Player' : `${n} Players`;
+    const btn = makeChip(label, () => setPlayerCount(n));
+    countBtns[n] = btn;
+    countRow.appendChild(btn);
+  });
+  wrap.appendChild(countRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const diceRow = document.createElement('div');
+  diceRow.className = 'yz-dice-row';
+  for (let i = 0; i < 5; i++) {
+    const die = document.createElement('button');
+    die.className = 'yz-die empty';
+    die.textContent = '❔';
+    die.addEventListener('click', () => toggleHold(i));
+    diceRow.appendChild(die);
+    dieEls.push(die);
+  }
+  panel.appendChild(diceRow);
+
+  const rollBtn = document.createElement('button');
+  rollBtn.className = 'primary-btn';
+  rollBtn.textContent = 'Roll Dice';
+  rollBtn.addEventListener('click', rollDice);
+  panel.appendChild(rollBtn);
+
+  const table = document.createElement('table');
+  table.className = 'yz-table';
+  panel.appendChild(table);
+
+  const newGameBtn = document.createElement('button');
+  newGameBtn.className = 'primary-btn';
+  newGameBtn.textContent = 'New game';
+  newGameBtn.addEventListener('click', resetGame);
+  panel.appendChild(newGameBtn);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setPlayerCount(n) {
+    numPlayers = n;
+    Object.entries(countBtns).forEach(([key, btn]) => btn.classList.toggle('active', Number(key) === n));
+    resetGame();
+  }
+
+  function emptyScores() {
+    return Object.fromEntries(YZ_ANIMALS.map(a => [a.id, null]));
+  }
+
+  // Rebuilds the scorecard table's columns to match the current player
+  // count - called once per new game, since the number of columns only
+  // changes when a new game starts, not mid-game.
+  function buildTable() {
+    table.innerHTML = '';
+    cellEls = Array.from({ length: numPlayers }, () => ({}));
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    headRow.innerHTML = '<th>Picture</th>' + players.map(p => `<th>${p.name}</th>`).join('');
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    YZ_ANIMALS.forEach(a => {
+      const row = document.createElement('tr');
+      const nameCell = document.createElement('td');
+      nameCell.className = 'yz-animal-cell';
+      nameCell.innerHTML = `<span>${a.icon}</span><span>${a.name}</span>`;
+      row.appendChild(nameCell);
+      for (let p = 0; p < numPlayers; p++) {
+        const cell = document.createElement('td');
+        row.appendChild(cell);
+        cellEls[p][a.id] = cell;
+      }
+      tbody.appendChild(row);
+    });
+
+    const totalRow = document.createElement('tr');
+    totalRow.className = 'yz-total-row';
+    totalRow.innerHTML = '<td>Total</td>';
+    totalEls = [];
+    for (let p = 0; p < numPlayers; p++) {
+      const td = document.createElement('td');
+      totalRow.appendChild(td);
+      totalEls.push(td);
+    }
+    tbody.appendChild(totalRow);
+    table.appendChild(tbody);
+  }
+
+  function resetGame() {
+    players = Array.from({ length: numPlayers }, (_, i) => ({ name: `Player ${i + 1}`, scores: emptyScores() }));
+    current = 0;
+    gameOver = false;
+    buildTable();
+    startTurn();
+  }
+  setPlayerCount(2);
+
+  function startTurn() {
+    dice = Array.from({ length: 5 }, () => ({ face: null, held: false }));
+    rollsUsed = 0;
+    renderDice();
+    renderScorecard();
+    updateRollBtn();
+    updateStatus();
+  }
+
+  function rollDice() {
+    if (gameOver || rollsUsed >= 3) return;
+    dice.forEach(d => {
+      if (!d.held) d.face = YZ_ANIMALS[Math.floor(Math.random() * YZ_ANIMALS.length)].id;
+    });
+    rollsUsed++;
+    renderDice();
+    renderScorecard();
+    updateRollBtn();
+    updateStatus();
+  }
+
+  function toggleHold(i) {
+    if (gameOver || rollsUsed === 0 || rollsUsed >= 3) return;
+    dice[i].held = !dice[i].held;
+    renderDice();
+  }
+
+  function updateRollBtn() {
+    rollBtn.textContent = rollsUsed === 0 ? 'Roll Dice' : `Reroll unheld dice (${3 - rollsUsed} left)`;
+    rollBtn.disabled = gameOver || rollsUsed >= 3;
+  }
+
+  function updateStatus() {
+    if (gameOver) return;
+    const p = players[current];
+    status.textContent = rollsUsed === 0
+      ? `${p.name}'s turn — roll the dice!`
+      : `${p.name}'s turn — hold dice you want to keep, then reroll or pick a picture to score.`;
+  }
+
+  function iconFor(faceId) {
+    return YZ_ANIMALS.find(a => a.id === faceId).icon;
+  }
+
+  function renderDice() {
+    dieEls.forEach((el, i) => {
+      const d = dice[i];
+      el.className = 'yz-die' + (d.face === null ? ' empty' : '') + (d.held ? ' held' : '');
+      el.textContent = d.face === null ? '❔' : iconFor(d.face);
+      el.disabled = gameOver || rollsUsed === 0 || rollsUsed >= 3;
+    });
+  }
+
+  function currentCounts() {
+    const counts = {};
+    YZ_ANIMALS.forEach(a => { counts[a.id] = 0; });
+    dice.forEach(d => { if (d.face) counts[d.face]++; });
+    return counts;
+  }
+
+  function scoreCategory(animalId) {
+    if (gameOver || rollsUsed === 0) return;
+    const p = players[current];
+    if (p.scores[animalId] !== null) return;
+    p.scores[animalId] = currentCounts()[animalId];
+    advanceTurn();
+  }
+
+  function totalFor(player) {
+    return YZ_ANIMALS.reduce((sum, a) => sum + (player.scores[a.id] || 0), 0);
+  }
+
+  function advanceTurn() {
+    const allDone = players.every(pl => YZ_ANIMALS.every(a => pl.scores[a.id] !== null));
+    if (allDone) {
+      endGame();
+      return;
+    }
+    current = (current + 1) % numPlayers;
+    startTurn();
+  }
+
+  function endGame() {
+    gameOver = true;
+    const totals = players.map(totalFor);
+    const best = Math.max(...totals);
+    const winners = players.filter((p, i) => totals[i] === best);
+    status.textContent = winners.length > 1
+      ? `It's a tie between ${winners.map(w => w.name).join(' and ')} with ${best} points!`
+      : `${winners[0].name} wins with ${best} points! 🎉`;
+    renderDice();
+    renderScorecard();
+    updateRollBtn();
+  }
+
+  function renderScorecard() {
+    const counts = rollsUsed > 0 ? currentCounts() : null;
+    YZ_ANIMALS.forEach(a => {
+      for (let p = 0; p < numPlayers; p++) {
+        const cell = cellEls[p][a.id];
+        cell.innerHTML = '';
+        cell.className = '';
+        const val = players[p].scores[a.id];
+        if (val !== null) {
+          cell.textContent = val;
+          cell.className = 'yz-filled';
+        } else if (p === current && counts && !gameOver) {
+          const btn = document.createElement('button');
+          btn.className = 'yz-score-btn';
+          btn.textContent = counts[a.id];
+          btn.addEventListener('click', () => scoreCategory(a.id));
+          cell.appendChild(btn);
+        } else {
+          cell.textContent = '–';
+          cell.className = 'yz-dash';
+        }
+      }
+    });
+    for (let p = 0; p < numPlayers; p++) {
+      totalEls[p].textContent = totalFor(players[p]);
+    }
+  }
+}
+
+
+
+renderHub();
+</script>
+</body>
+</html>

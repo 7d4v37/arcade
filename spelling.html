@@ -1,0 +1,1700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minigame Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <div class="marquee">
+    <h1>Eli & Theo's Arcade</h1>
+  </div>
+  <button id="home-btn" class="back-btn" style="margin-top: 24px;" type="button" onclick="location.href='index.html'">← Home</button>
+  <div id="screen"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="scripts.js"></script>
+<script>
+/* =========================================================
+   GAME REGISTRY
+   Each entry describes one arcade tile. `init(container)` is called when the player opens that game; it should render
+   into `container` and return an optional cleanup function.
+   To add a new minigame later: write an init() function and add one entry here. That's the whole integration point.
+   ========================================================= */
+const GAMES = [
+  { id: 'fishsticks',  name: 'Fish Sticks',    icon: '🐟', color: 'tangerine',       ready: true, init: initFishSticks },
+  { id: 'spellingbee', name: 'Spelling Bee',   icon: '🐝', color: 'sun',       ready: true, init: initSpellingBee },
+  { id: 'cipherquest', name: 'Cipher Quest',   icon: '🔐', color: 'mint',     ready: true, init: initCipherQuest },
+  { id: 'wordmatch',   name: 'Word Match',     icon: '🍎', color: 'sky',     ready: true, init: initWordMatch },
+  { id: 'spellit',     name: 'Spell It!',      icon: '🔤', color: 'grape',      ready: true, init: initSpelling },
+];
+
+
+const WORD_BANKS = {
+  kindergarten: ['art','axe','bag','box','boy','bug','bus','can','car','cat','cop','cub','cut','den','dig','dog','ear','eat','egg','elf','elk','eye','fan','far','fat','fed','few','fig','fin','fog','fry','gap','guy','hat','hen','hog','hop','ice','ivy','jar','jet','jug','kid','kit','lap','lay','leg','low','map','mat','mix','mud','nap','now','oak','odd','off','one','owe','pad','pat','pen','pie','pig','pit','pop','pro','ram','ran','rat','ray','red','rim','rip','rod','rot','rug','run','sad','saw','sea','sit','sob','sty','sub','sum','tan','tin','ton','top','toy','try','tug','wag','wax','wig','win','yes','zip','zoo'],
+  grade1: ['all','and','ball','bark','bed','bell','bend','bent','bike','bird','boat','bond','book','box','boy','bug','cake','came','can','cap','car','coat','come','cow','cup','day','desk','did','dog','drum','fat','flag','for','frog','fun','get','gift','got','had','hand','hen','here','hill','him','home','hot','into','its','jump','kite','lamp','let','like','lion','look','man','may','milk','mom','moon','nest','nose','old','one','pail','pan','path','pig','play','pool','ran','red','ride','road','rock','run','sat','see','seed','she','shed','ship','shop','sit','sock','star','sun','tent','the','this','toe','top','toy','two','was','wave','will','yard','yes','zone'],
+  grade2: ['about','any','bad','base','best','black','blue','bring','brother','change','child','cold','coming','corn','could','deep','deer','doing','down','dress','duck','each','eat','eating','egg','fast','feel','fire','fix','full','game','gave','goat','going','gold','gone','have','hear','help','here','hill','horse','how','job','keep','land','left','line','live','looking','lost','mad','most','must','myself','nail','new','night','nine','now','nut','off','outside','part','pay','pick','playing','post','rain','read','rock','same','saw','say','seat','ship','shoe','show','side','sing','sleep','small','snow','spell','start','store','story','tall','that','think','three','today','told','tree','wash','went','wet','while','wish','woke'],
+  grade3: ['able','afternoon','age','airplane','almost','alone','also','anything','art','basket','because','below','belt','birthday','body','broke','care','close','coal','dishes','draw','dream','earth','every','eyes','face','few','fight','flying','follow','found','fourth','free','friend','getting','given','grandmother','great','grew','hair','high','hurt','kids','kitten','knife','large','learn','loving','might','mind','month','music','near','noise','often','order','party','pass','penny','picture','plane','please','reach','rich','right','salt','sent','sew','short','sitting','sixth','something','sometime','spelling','spent','stand','step','stove','street','study','sugar','taking','team','teeth','thinking','those','throw','trip','twelve','twenty','wait','watch','weather','wheat','which','wild','without','word','world','year'],
+  grade4: ['across','against','answer','awhile','between','board','bottom','breakfast','broken','build','building','built','captain','carried','caught','charge','chicken','circus','cities','clothes','company','country','discover','doctor','dollar','during','eighth','else','enjoy','enough','everybody','example','excuse','field','fifth','finish','following','good','group','happened','harden','heavy','held','hospital','idea','instead','known','laugh','middle','minute','mountain','ninth','ocean','office','parent','peanut','pencil','picnic','police','pretty','prize','quite','radio','raise','really','reason','remember','return','saturday','scare','second','since','slowly','stories','student','sudden','suit','sure','though','threw','tired','together','tomorrow','toward','tried','trouble','truly','turtle','until','village','visit','wear','whole','whose','women','writing','written','wrote','yell','young'],
+  grade5: ['address','adventure','announce','appreciate','arrive','attention','authority','balance','beautiful','behavior','calendar','challenge','character','circumstance','climate','complete','condition','confidence','conscience','consistent','continue','convince','countries','courage','cousin','curious','dangerous','decide','determine','difficulty','discuss','document','effort','emergency','environment','especially','exercise','experience','explain','extraordinary','fascinate','generous','gradually','guarantee','guardian','harmony','historical','horizon','huge','immediately','important','influence','information','interrupt','language','magnificent','memory','mention','naturally','necessary','neighborhood','nervous','obedient','occasion','official','origin','outstanding','passenger','permission','planet','population','possess','prepare','present','probable','probably','produce','promise','quality','recognize','region','remarkable','represent','ridiculous','satisfy','separate','situation','society','suddenly','supervise','suppose','surely','suspicious','technique','temperature','unusual','vehicle','victory','volunteer','wonder'],
+};
+
+const GRADE_LABELS = {
+  kindergarten: 'Kindergarten',
+  grade1: 'Grade 1',
+  grade2: 'Grade 2',
+  grade3: 'Grade 3',
+  grade4: 'Grade 4',
+  grade5: 'Grade 5',
+};
+
+
+/* =========================================================
+   FISH STICKS
+   A hangman-style word game themed around building a fish
+   skeleton out of "stick" bones instead of a hanging figure.
+   Word banks are grouped by grade level. The Grade 1-5 lists
+   are drawn from published grade-level spelling word research
+   (the word progressions summarized at readingrockets.org,
+   citing Graham, Harris & Loynachan, 1993), supplemented with
+   additional common words of the same difficulty band to reach
+   100 words per grade; the Kindergarten list is built from
+   simple, common CVC/sight words.
+   ========================================================= */
+
+
+// More allowed wrong guesses = easier. Younger grades get more segments of
+// slack (8 bones to build before the fish is "done"); older grades get
+// fewer (6), keeping it equivalent in difficulty to standard hangman.
+const GRADE_MAX_WRONG = {
+  kindergarten: 8,
+  grade1: 8,
+  grade2: 7,
+  grade3: 7,
+  grade4: 6,
+  grade5: 6,
+};
+
+// Eight fish-skeleton "bone" segments, revealed left to right as the
+// player guesses wrong. Grades with fewer allowed wrong guesses simply
+// never reveal the last one or two bones before the round ends.
+const FISH_PARTS = [
+  { tag: 'circle', attrs: { cx: 26, cy: 60, r: 13 } },
+  { tag: 'path', attrs: { d: 'M39 60 H70' } },
+  { tag: 'path', attrs: { d: 'M55 60 L45 40' } },
+  { tag: 'path', attrs: { d: 'M55 60 L45 80' } },
+  { tag: 'path', attrs: { d: 'M70 60 H120' } },
+  { tag: 'path', attrs: { d: 'M100 60 L90 42' } },
+  { tag: 'path', attrs: { d: 'M100 60 L90 78' } },
+  { tag: 'path', attrs: { d: 'M120 60 L150 45 M120 60 L150 75' } },
+];
+
+function initFishSticks(container) {
+  const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+
+  let grade = 'kindergarten';
+  let maxWrong = GRADE_MAX_WRONG[grade];
+  let word, guessed, wrongCount, gameOver;
+
+  const wrap = document.createElement('div');
+
+  const gradeRow = document.createElement('div');
+  gradeRow.className = 'chip-toggle';
+  const gradeBtns = {};
+  Object.keys(GRADE_LABELS).forEach(key => {
+    const btn = makeChip(GRADE_LABELS[key], () => setGrade(key));
+    gradeBtns[key] = btn;
+    gradeRow.appendChild(btn);
+  });
+  wrap.appendChild(gradeRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const guessesLeftEl = document.createElement('div');
+  guessesLeftEl.className = 'fish-subtext';
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const figure = document.createElementNS(svgNS, 'svg');
+  figure.setAttribute('viewBox', '0 0 170 120');
+  figure.setAttribute('class', 'fish-figure');
+  const parts = FISH_PARTS.map(spec => {
+    const el = document.createElementNS(svgNS, spec.tag);
+    el.setAttribute('class', 'part');
+    Object.entries(spec.attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    el.style.display = 'none';
+    figure.appendChild(el);
+    return el;
+  });
+
+  const wordEl = document.createElement('div');
+  wordEl.className = 'fish-word';
+
+  const keyboard = document.createElement('div');
+  keyboard.className = 'fish-keyboard';
+  const keyBtns = {};
+  KEY_ROWS.forEach(row => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'fish-row';
+    row.split('').forEach(letter => {
+      const btn = document.createElement('button');
+      btn.className = 'key-btn';
+      btn.textContent = letter.toUpperCase();
+      btn.addEventListener('click', () => guessLetter(letter));
+      keyBtns[letter] = btn;
+      rowEl.appendChild(btn);
+    });
+    keyboard.appendChild(rowEl);
+  });
+
+  const restartBtn = document.createElement('button');
+  restartBtn.className = 'primary-btn';
+  restartBtn.textContent = 'New word';
+  restartBtn.addEventListener('click', resetGame);
+
+  panel.appendChild(status);
+  panel.appendChild(guessesLeftEl);
+  panel.appendChild(figure);
+  panel.appendChild(wordEl);
+  panel.appendChild(keyboard);
+  panel.appendChild(restartBtn);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function setGrade(g) {
+    grade = g;
+    maxWrong = GRADE_MAX_WRONG[g];
+    Object.entries(gradeBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === g));
+    resetGame();
+  }
+  setGrade('kindergarten');
+
+  function resetGame() {
+    const bank = WORD_BANKS[grade];
+    word = bank[Math.floor(Math.random() * bank.length)];
+    guessed = new Set();
+    wrongCount = 0;
+    gameOver = false;
+    status.textContent = 'Guess a letter!';
+    guessesLeftEl.textContent = `Guesses left: ${maxWrong}`;
+    parts.forEach(p => { p.style.display = 'none'; });
+    Object.values(keyBtns).forEach(btn => {
+      btn.disabled = false;
+      btn.className = 'key-btn';
+    });
+    renderWord();
+  }
+
+  function guessLetter(letter) {
+    if (gameOver || guessed.has(letter)) return;
+    guessed.add(letter);
+    const btn = keyBtns[letter];
+    if (word.includes(letter)) {
+      btn.classList.add('correct');
+    } else {
+      btn.classList.add('wrong');
+      wrongCount++;
+      guessesLeftEl.textContent = `Guesses left: ${Math.max(0, maxWrong - wrongCount)}`;
+      if (wrongCount <= parts.length) parts[wrongCount - 1].style.display = '';
+    }
+    btn.disabled = true;
+    renderWord();
+    checkEnd();
+  }
+
+  function renderWord() {
+    wordEl.innerHTML = '';
+    const revealMissing = gameOver && wrongCount >= maxWrong;
+    word.split('').forEach(letter => {
+      const box = document.createElement('div');
+      box.className = 'fish-letter-box';
+      if (guessed.has(letter)) {
+        box.textContent = letter.toUpperCase();
+      } else if (revealMissing) {
+        box.textContent = letter.toUpperCase();
+        box.classList.add('revealed-missing');
+      } else {
+        box.textContent = '';
+      }
+      wordEl.appendChild(box);
+    });
+  }
+
+  function checkEnd() {
+    const won = word.split('').every(letter => guessed.has(letter));
+    if (won) {
+      gameOver = true;
+      status.textContent = 'You got it! 🎉';
+      lockKeyboard();
+    } else if (wrongCount >= maxWrong) {
+      gameOver = true;
+      status.textContent = `Out of guesses! The word was "${word.toUpperCase()}"`;
+      lockKeyboard();
+      renderWord(); // re-render now that gameOver is set, so missing letters reveal in red
+    }
+  }
+
+  function lockKeyboard() {
+    Object.values(keyBtns).forEach(btn => { btn.disabled = true; });
+  }
+}
+
+
+/* =========================================================
+   SPELLING BEE
+   A honeycomb path game. A bee starts on an empty hex and
+   must move right one hex at a time (up-right, straight
+   right, or down-right) picking the hex with the next correct
+   letter of the target word. Reuses the Fish Sticks word banks.
+
+   Grid geometry: true pointy-top hex tiling (vertex top/bottom,
+   flat left/right edges), using the standard "odd-row offset"
+   coordinate system so that ROWS are perfectly straight (every
+   hex in a row shares the same y) and columns snake left/right
+   as they climb/descend rows -- this is what makes adjacent
+   hexes' edges actually line up instead of merely looking close.
+   Because a hex's rightward neighbours use different column
+   deltas depending on the row's parity (that's an unavoidable
+   property of real hex tiling), we never try to force letters
+   into a rigid rectangle of L columns. Instead the whole
+   reachable region -- every hex within L forward hops of the
+   start -- is discovered with a breadth-first search and filled
+   in. The start hex itself carries no letter and has exactly 3
+   forward neighbours, so the very first choice already has 3
+   options, and by the second hex in the reachable set the grid
+   has already fanned out to its full height.
+
+   The "true path" is a random walk (one forward hop per letter)
+   from the start. At every step, the alternative hex(es) the
+   player could have picked instead are guaranteed not to
+   duplicate the next correct letter, so on-path forks are always
+   fair; hexes that are never reachable from the true path are
+   unconstrained filler.
+   ========================================================= */
+
+const SB_HEX_W = 58;
+const SB_HEX_H = SB_HEX_W / 0.8660254; // regular hexagon height for this width
+const SB_COL_DX = SB_HEX_W;            // same-row hex spacing = full width
+const SB_ROW_DY = SB_HEX_H * 0.75;     // row-to-row spacing for true tiling
+const SB_PAD = 18;
+const SB_ROWS = 5;
+
+function initSpellingBee(container) {
+  let grade = 'kindergarten';
+  let alwaysShowWord = false;
+  let word, L, path, startCell, lettersMap, cells, history, phase, peekTimer, hintTimer;
+
+  const wrap = document.createElement('div');
+
+  const gradeRow = document.createElement('div');
+  gradeRow.className = 'chip-toggle';
+  const gradeBtns = {};
+  Object.keys(GRADE_LABELS).forEach(key => {
+    const btn = makeChip(GRADE_LABELS[key], () => setGrade(key));
+    gradeBtns[key] = btn;
+    gradeRow.appendChild(btn);
+  });
+  wrap.appendChild(gradeRow);
+
+  const optionsRow = document.createElement('div');
+  optionsRow.className = 'sb-options-row chip-toggle';
+  const alwaysBtn = makeChip('👁️ Always Show Word', toggleAlwaysShow);
+  optionsRow.appendChild(alwaysBtn);
+  wrap.appendChild(optionsRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+
+  const wordBanner = document.createElement('div');
+  wordBanner.className = 'sb-word-banner';
+
+  const trail = document.createElement('div');
+  trail.className = 'sb-trail';
+
+  const gridScroll = document.createElement('div');
+  gridScroll.className = 'sb-grid-scroll';
+  const gridEl = document.createElement('div');
+  gridEl.className = 'sb-grid';
+  gridScroll.appendChild(gridEl);
+
+  const controlsRow = document.createElement('div');
+  controlsRow.className = 'sb-controls-row';
+
+  panel.appendChild(status);
+  panel.appendChild(wordBanner);
+  panel.appendChild(trail);
+  panel.appendChild(gridScroll);
+  panel.appendChild(controlsRow);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function toggleAlwaysShow() {
+    alwaysShowWord = !alwaysShowWord;
+    alwaysBtn.classList.toggle('active', alwaysShowWord);
+    updateWordVisibility();
+    renderControls();
+  }
+
+  function setGrade(g) {
+    grade = g;
+    Object.entries(gradeBtns).forEach(([key, btn]) => btn.classList.toggle('active', key === g));
+    resetGame();
+  }
+
+  function pickWord() {
+    const bank = WORD_BANKS[grade];
+    return bank[Math.floor(Math.random() * bank.length)];
+  }
+
+  /* ---- hex coordinate helpers (true pointy-top, odd-row offset) ---- */
+  function key(c) { return c.col + ',' + c.row; }
+  function neighborE(c) { return { col: c.col + 1, row: c.row }; }
+  function neighborNE(c) { return c.row % 2 === 0 ? { col: c.col, row: c.row - 1 } : { col: c.col + 1, row: c.row - 1 }; }
+  function neighborSE(c) { return c.row % 2 === 0 ? { col: c.col, row: c.row + 1 } : { col: c.col + 1, row: c.row + 1 }; }
+  function validMoves(c) {
+    return [neighborE(c), neighborNE(c), neighborSE(c)].filter(m => m.row >= 0 && m.row < SB_ROWS);
+  }
+  function sameCell(a, b) { return a.col === b.col && a.row === b.row; }
+
+  function bfsReachable(start, maxDepth) {
+    const visitedKeys = new Set([key(start)]);
+    const result = [];
+    let frontier = [start];
+    for (let d = 0; d < maxDepth; d++) {
+      const next = [];
+      for (const cell of frontier) {
+        for (const m of validMoves(cell)) {
+          const k = key(m);
+          if (!visitedKeys.has(k)) {
+            visitedKeys.add(k);
+            result.push(m);
+            next.push(m);
+          }
+        }
+      }
+      frontier = next;
+      if (!frontier.length) break;
+    }
+    return result;
+  }
+
+  function generatePath(w, start) {
+    const p = [];
+    let cur = start;
+    for (let i = 0; i < w.length; i++) {
+      const moves = validMoves(cur);
+      const next = moves[Math.floor(Math.random() * moves.length)];
+      p.push(next);
+      cur = next;
+    }
+    return p;
+  }
+
+  // A path can loop back near itself: an "alternative" hex at one
+  // junction can turn out to physically be a later (or earlier)
+  // letter of the true path. If that letter happens to match the
+  // current junction's correct letter, the junction is no longer
+  // fair (two hexes would look correct). Detect that and let the
+  // caller regenerate rather than trying to patch it after the fact,
+  // since a path cell's letter can never be overridden by filler.
+  function isPathFair(w, start, p) {
+    const idx = new Map();
+    p.forEach((c, i) => idx.set(key(c), i));
+    let pred = start;
+    for (let i = 0; i < w.length; i++) {
+      const moves = validMoves(pred);
+      const chosen = p[i];
+      for (const m of moves) {
+        if (sameCell(m, chosen)) continue;
+        const k = key(m);
+        if (idx.has(k) && w[idx.get(k)] === w[i]) return false;
+      }
+      pred = chosen;
+    }
+    return true;
+  }
+
+  function fillerLetter(wordLetters, exclSet) {
+    const pool = wordLetters.filter(ch => !exclSet.has(ch));
+    if (pool.length && Math.random() < 0.75) {
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    let c, tries = 0;
+    do { c = String.fromCharCode(97 + Math.floor(Math.random() * 26)); tries++; } while (exclSet.has(c) && tries < 50);
+    return c;
+  }
+
+  function buildGrid(w) {
+    const sc = { col: 0, row: Math.floor(SB_ROWS / 2) };
+    let p = generatePath(w, sc);
+    let tries = 0;
+    while (!isPathFair(w, sc, p) && tries < 200) {
+      p = generatePath(w, sc);
+      tries++;
+    }
+    const reachable = bfsReachable(sc, w.length);
+
+    const pathIndexMap = new Map();
+    p.forEach((c, i) => pathIndexMap.set(key(c), i));
+
+    // Every hex reachable-but-not-chosen at each step must not
+    // accidentally duplicate that step's correct letter.
+    const exclusionMap = new Map();
+    let pred = sc;
+    for (let i = 0; i < w.length; i++) {
+      const moves = validMoves(pred);
+      const chosen = p[i];
+      moves.forEach(m => {
+        if (!sameCell(m, chosen)) {
+          const k = key(m);
+          if (!exclusionMap.has(k)) exclusionMap.set(k, new Set());
+          exclusionMap.get(k).add(w[i]);
+        }
+      });
+      pred = chosen;
+    }
+
+    const uniqueLetters = Array.from(new Set(w.split('')));
+    const map = new Map();
+    map.set(key(sc), null); // start hex: empty
+    reachable.forEach(cell => {
+      const k = key(cell);
+      if (pathIndexMap.has(k)) {
+        map.set(k, w[pathIndexMap.get(k)]);
+      } else {
+        const excl = exclusionMap.get(k) || new Set();
+        map.set(k, fillerLetter(uniqueLetters, excl));
+      }
+    });
+
+    return { startCell: sc, path: p, lettersMap: map, cells: [sc, ...reachable] };
+  }
+
+  function resetGame(newWord) {
+    word = newWord || pickWord();
+    L = word.length;
+    const built = buildGrid(word);
+    startCell = built.startCell;
+    path = built.path;
+    lettersMap = built.lettersMap;
+    cells = built.cells;
+    history = [startCell];
+    phase = 'intro';
+    clearTimeout(peekTimer);
+    clearTimeout(hintTimer);
+    renderAll();
+  }
+  setGrade('kindergarten');
+
+  function currentPos() { return history[history.length - 1]; }
+  function letterAt(cell) { return lettersMap.get(key(cell)); }
+
+  function forwardCandidates() {
+    if (history.length - 1 >= L) return [];
+    return validMoves(currentPos());
+  }
+
+  function backwardCandidate() {
+    if (history.length < 2) return null;
+    return history[history.length - 2];
+  }
+
+  function isVisited(cell) {
+    return history.some(h => sameCell(h, cell));
+  }
+
+  function stepTo(cell) {
+    if (phase !== 'playing') return;
+    const fwd = forwardCandidates();
+    if (fwd.some(f => sameCell(f, cell))) {
+      history.push(cell);
+      afterMove();
+      return;
+    }
+    const back = backwardCandidate();
+    if (back && sameCell(back, cell)) {
+      history.pop();
+      afterMove();
+    }
+  }
+
+  function stepBack() {
+    const back = backwardCandidate();
+    if (back) { history.pop(); afterMove(); }
+  }
+
+  function afterMove() {
+    if (history.length - 1 === L) {
+      const spelled = history.slice(1).map(h => letterAt(h)).join('');
+      phase = spelled === word ? 'won' : 'lost';
+    }
+    renderAll();
+  }
+
+  function startFlying() {
+    phase = 'playing';
+    renderAll();
+  }
+
+  function peekWord() {
+    clearTimeout(peekTimer);
+    wordBanner.classList.remove('hidden');
+    peekTimer = setTimeout(() => {
+      if (!alwaysShowWord && phase === 'playing') wordBanner.classList.add('hidden');
+    }, 2200);
+  }
+
+  function hintNextLetter() {
+    const idx = history.length - 1;
+    if (idx >= L) return;
+    const target = path[idx];
+    const fwd = forwardCandidates();
+    const match = fwd.find(f => sameCell(f, target));
+    if (!match) return;
+    const el = gridEl.querySelector(`[data-col="${match.col}"][data-row="${match.row}"]`);
+    if (!el) return;
+    el.classList.add('sb-hex-hint');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => el.classList.remove('sb-hex-hint'), 1600);
+  }
+
+  function updateWordVisibility() {
+    const visible = phase === 'intro' || phase === 'won' || phase === 'lost' || alwaysShowWord;
+    wordBanner.classList.toggle('hidden', !visible);
+  }
+
+  function renderAll() {
+    if (phase === 'intro') status.textContent = 'Memorize the word, then start flying!';
+    else if (phase === 'playing') status.textContent = 'Guide the bee through the hive! 🐝';
+    else if (phase === 'won') status.textContent = '🎉 Buzzworthy! You spelled it right!';
+    else status.textContent = `Oops! The word was "${word.toUpperCase()}"`;
+
+    wordBanner.innerHTML = '';
+    word.split('').forEach(ch => {
+      const s = document.createElement('span');
+      s.className = 'sb-word-letter';
+      s.textContent = ch.toUpperCase();
+      wordBanner.appendChild(s);
+    });
+    updateWordVisibility();
+
+    const spelledSoFar = history.slice(1).map(h => letterAt(h));
+    trail.innerHTML = '';
+    for (let i = 0; i < L; i++) {
+      const box = document.createElement('div');
+      box.className = 'sb-trail-box';
+      if (i < spelledSoFar.length) {
+        box.textContent = spelledSoFar[i].toUpperCase();
+        if (phase === 'lost' && spelledSoFar[i] !== word[i]) box.classList.add('wrong');
+      }
+      trail.appendChild(box);
+    }
+
+    renderGrid();
+    renderControls();
+  }
+
+  function hexLeft(col, row) { return SB_PAD + col * SB_COL_DX + (row % 2 === 1 ? SB_COL_DX / 2 : 0); }
+  function hexTop(row) { return SB_PAD + row * SB_ROW_DY; }
+  function hexCenter(cell) { return { x: hexLeft(cell.col, cell.row) + SB_HEX_W / 2, y: hexTop(cell.row) + SB_HEX_H / 2 }; }
+
+  function renderGrid() {
+    gridEl.innerHTML = '';
+    const maxCol = Math.max(...cells.map(c => c.col));
+    gridEl.style.width = (SB_PAD * 2 + maxCol * SB_COL_DX + SB_COL_DX / 2 + SB_HEX_W) + 'px';
+    gridEl.style.height = (SB_PAD * 2 + (SB_ROWS - 1) * SB_ROW_DY + SB_HEX_H) + 'px';
+
+    const fwd = phase === 'playing' ? forwardCandidates() : [];
+    const back = phase === 'playing' ? backwardCandidate() : null;
+    const cur = currentPos();
+
+    cells.forEach(cell => {
+      const btn = document.createElement('button');
+      btn.className = 'sb-hex';
+      btn.dataset.col = cell.col;
+      btn.dataset.row = cell.row;
+      const letter = letterAt(cell);
+      const isStart = sameCell(cell, startCell);
+      if (isStart) btn.classList.add('sb-hex-start');
+      btn.textContent = letter ? letter.toUpperCase() : '';
+      btn.style.left = hexLeft(cell.col, cell.row) + 'px';
+      btn.style.top = hexTop(cell.row) + 'px';
+      btn.style.width = SB_HEX_W + 'px';
+      btn.style.height = SB_HEX_H + 'px';
+
+      const visited = isVisited(cell);
+      const isCurrent = sameCell(cur, cell);
+      const isFwd = fwd.some(f => sameCell(f, cell));
+      const isBack = back && sameCell(back, cell);
+      let wrongLetterHistIdx = -1;
+      if (phase === 'lost' && !isStart) {
+        wrongLetterHistIdx = history.findIndex(h => sameCell(h, cell)) - 1;
+      }
+
+      if (visited) btn.classList.add('sb-hex-visited');
+      if (phase === 'lost' && wrongLetterHistIdx >= 0 && letter !== word[wrongLetterHistIdx]) {
+        btn.classList.add('sb-hex-wrong');
+      }
+      if (isCurrent) btn.classList.add('sb-hex-current');
+      if (isFwd) {
+        btn.classList.add('sb-hex-reachable');
+        btn.addEventListener('click', () => stepTo(cell));
+      }
+      if (isBack) {
+        btn.classList.add('sb-hex-back');
+        btn.addEventListener('click', () => stepTo(cell));
+      }
+
+      gridEl.appendChild(btn);
+    });
+
+    const bee = document.createElement('div');
+    bee.className = 'sb-bee';
+    bee.textContent = '🐝';
+    const bc = hexCenter(cur);
+    bee.style.left = bc.x + 'px';
+    bee.style.top = bc.y + 'px';
+    gridEl.appendChild(bee);
+  }
+
+  function renderControls() {
+    controlsRow.innerHTML = '';
+    if (phase === 'intro') {
+      const startBtn = document.createElement('button');
+      startBtn.className = 'primary-btn';
+      startBtn.textContent = '🐝 Start Flying!';
+      startBtn.addEventListener('click', startFlying);
+      controlsRow.appendChild(startBtn);
+    } else if (phase === 'playing') {
+      const peekBtn = document.createElement('button');
+      peekBtn.className = 'sb-hint-btn';
+      peekBtn.textContent = '👀 Peek Word';
+      peekBtn.disabled = alwaysShowWord;
+      peekBtn.addEventListener('click', peekWord);
+      controlsRow.appendChild(peekBtn);
+
+      const hintBtn = document.createElement('button');
+      hintBtn.className = 'sb-hint-btn';
+      hintBtn.textContent = '💡 Next Letter';
+      hintBtn.addEventListener('click', hintNextLetter);
+      controlsRow.appendChild(hintBtn);
+
+      const backBtn = document.createElement('button');
+      backBtn.className = 'sb-hint-btn';
+      backBtn.textContent = '⬅ Back';
+      backBtn.disabled = !backwardCandidate();
+      backBtn.addEventListener('click', stepBack);
+      controlsRow.appendChild(backBtn);
+    } else {
+      const againBtn = document.createElement('button');
+      againBtn.className = 'primary-btn';
+      againBtn.textContent = '🔁 Try Again';
+      againBtn.addEventListener('click', () => resetGame(word));
+      controlsRow.appendChild(againBtn);
+
+      const newBtn = document.createElement('button');
+      newBtn.className = 'primary-btn';
+      newBtn.textContent = '🎲 New Word';
+      newBtn.addEventListener('click', () => resetGame());
+      controlsRow.appendChild(newBtn);
+    }
+  }
+}
+
+
+/* =========================================================
+   CIPHER QUEST
+   A hangman-style word game (reusing the Fish Sticks grade
+   word banks and strike counts) where letters are hidden
+   behind a substitution cipher instead of being guessed
+   directly. One cipher (a random mapping of A-Z to colored
+   shapes, reusing Pattern Game's shape/color system) is
+   generated per session and persists across a run of 5 words,
+   so cracking a symbol in an early word keeps paying off in
+   every word after it.
+
+   Two separate resources, deliberately kept distinct:
+   - Strikes (per word, scaled by grade like Fish Sticks) are
+     the risk side: guess a symbol's letter wrong and you lose
+     one; run out and the word's answer is revealed for you.
+   - Coins are the reward side: earn one for every correct
+     guess, and spend them any time on a safe "Buy Hint" that
+     reveals a random locked symbol in the current word with
+     no strike risk at all.
+   ========================================================= */
+const CQ_SESSION_WORDS_BY_GRADE = { kindergarten: 6, grade1: 5, grade2: 4, grade3: 3, grade4: 2, grade5: 1 };
+const CQ_STARTING_COINS_BY_GRADE = { kindergarten: 3, grade1: 3, grade2: 2, grade3: 2, grade4: 1, grade5: 1 };
+const CQ_HINT_COST = 1;
+const CQ_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const CQ_COLORS = [
+  { id: 'red', hex: '#ff6b6a' },
+  { id: 'yellow', hex: '#ffc93c' },
+  { id: 'green', hex: '#3ddc97' },
+  { id: 'blue', hex: '#4fc3f7' },
+  { id: 'purple', hex: '#b673f5' },
+  { id: 'orange', hex: '#ff9f4a' },
+];
+const CQ_SHAPES = ['circle', 'square', 'triangle', 'star', 'diamond', 'hexagon'];
+const CQ_SHAPE_MARKUP = {
+  circle: '<circle cx="50" cy="50" r="40"/>',
+  square: '<rect x="14" y="14" width="72" height="72" rx="10"/>',
+  triangle: '<polygon points="50,12 90,85 10,85"/>',
+  star: '<polygon points="50,6 61,36 94,36 67,55 78,88 50,68 22,88 33,55 6,36 39,36"/>',
+  diamond: '<polygon points="50,8 92,50 50,92 8,50"/>',
+  hexagon: '<polygon points="26,10 74,10 96,50 74,90 26,90 4,50"/>',
+};
+
+function initCipherQuest(container) {
+  let grade = 'kindergarten';
+  let cipher;
+  let unlockedLetters, unlockedSymbols, wrongGuesses;
+  let coins, strikesLeft, maxStrikes;
+  let sessionWordCount, usedWords, wordsPlayed, currentWord;
+  let selectedSymbolKey, wordActive;
+
+  const wrap = document.createElement('div');
+
+  const gradeRow = document.createElement('div');
+  gradeRow.className = 'chip-toggle';
+  const gradeBtns = {};
+  Object.keys(GRADE_LABELS).forEach(key => {
+    const btn = makeChip(GRADE_LABELS[key], () => setGrade(key));
+    gradeBtns[key] = btn;
+    gradeRow.appendChild(btn);
+  });
+  wrap.appendChild(gradeRow);
+
+  const panel = document.createElement('div');
+  panel.className = 'game-panel';
+
+  const status = document.createElement('div');
+  status.className = 'status-line';
+  panel.appendChild(status);
+
+  const subStatus = document.createElement('div');
+  subStatus.className = 'fish-subtext';
+  panel.appendChild(subStatus);
+
+  const boardEl = document.createElement('div');
+  boardEl.className = 'cq-board';
+  panel.appendChild(boardEl);
+
+  const keyboardEl = document.createElement('div');
+  keyboardEl.className = 'fish-keyboard';
+  panel.appendChild(keyboardEl);
+  const keyBtns = {};
+  const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  KEY_ROWS.forEach(row => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'fish-row';
+    row.split('').forEach(letter => {
+      const upper = letter.toUpperCase();
+      const btn = document.createElement('button');
+      btn.className = 'key-btn';
+      btn.textContent = upper;
+      btn.addEventListener('click', () => guessLetter(upper));
+      keyBtns[upper] = btn;
+      rowEl.appendChild(btn);
+    });
+    keyboardEl.appendChild(rowEl);
+  });
+
+  const hintBtn = document.createElement('button');
+  hintBtn.className = 'chip-btn';
+  hintBtn.addEventListener('click', buyHint);
+  panel.appendChild(hintBtn);
+
+  const nextBtn = document.createElement('button');
+  nextBtn.className = 'primary-btn';
+  nextBtn.style.display = 'none';
+  nextBtn.addEventListener('click', advanceWord);
+  panel.appendChild(nextBtn);
+
+  const cipherKeyLabel = document.createElement('div');
+  cipherKeyLabel.className = 'fish-subtext';
+  cipherKeyLabel.textContent = 'Cracked Letters';
+  panel.appendChild(cipherKeyLabel);
+
+  const cipherKeyEl = document.createElement('div');
+  cipherKeyEl.className = 'cq-cipherkey';
+  panel.appendChild(cipherKeyEl);
+
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+
+  function makeChip(label, onClick) {
+    const b = document.createElement('button');
+    b.className = 'chip-btn';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function symbolMarkup(shapeId, hex, size) {
+    const shape = CQ_SHAPE_MARKUP[shapeId].replace('/>', ` fill="${hex}"/>`);
+    return `<svg viewBox="0 0 100 100" width="${size}" height="${size}">${shape}</svg>`;
+  }
+
+  function generateCipher() {
+    const combos = [];
+    CQ_SHAPES.forEach(shape => CQ_COLORS.forEach(c => combos.push({ shape, color: c.id, hex: c.hex })));
+    const chosen = shuffle(combos).slice(0, 26);
+    const letterToSymbol = {}, symbolToLetter = {};
+    CQ_ALPHABET.forEach((letter, i) => {
+      const sym = chosen[i];
+      letterToSymbol[letter] = sym;
+      symbolToLetter[sym.shape + '_' + sym.color] = letter;
+    });
+    return { letterToSymbol, symbolToLetter };
+  }
+
+  function symbolKeyFor(letter) {
+    const s = cipher.letterToSymbol[letter];
+    return s.shape + '_' + s.color;
+  }
+
+  function setGrade(g) {
+    grade = g;
+    Object.entries(gradeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === g));
+    newSession();
+  }
+
+  function newSession() {
+    cipher = generateCipher();
+    unlockedLetters = new Set();
+    unlockedSymbols = new Set();
+    wrongGuesses = new Map();
+    coins = CQ_STARTING_COINS_BY_GRADE[grade];
+    maxStrikes = GRADE_MAX_WRONG[grade];
+    sessionWordCount = CQ_SESSION_WORDS_BY_GRADE[grade];
+    usedWords = new Set();
+    wordsPlayed = 0;
+    renderCipherKey();
+    startWord();
+  }
+
+  // Picks a word not yet used this session that still has at least one
+  // letter not already cracked, checked fresh against the current
+  // unlockedLetters (which only grows as the session progresses, so this
+  // can't be decided up front when the session starts). Falls back to
+  // ignoring that constraint only if every remaining word is somehow
+  // already fully cracked.
+  function pickWord() {
+    const bank = WORD_BANKS[grade];
+    const available = bank.filter(w => !usedWords.has(w));
+    const withLockedLetter = available.filter(w => w.toUpperCase().split('').some(l => !unlockedLetters.has(l)));
+    const pool = withLockedLetter.length ? withLockedLetter : (available.length ? available : bank);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function startWord() {
+    const word = pickWord();
+    usedWords.add(word);
+    currentWord = word.toUpperCase();
+    wordsPlayed++;
+    strikesLeft = maxStrikes;
+    selectedSymbolKey = null;
+    wordActive = true;
+    Object.values(keyBtns).forEach(btn => { btn.disabled = false; btn.classList.remove('correct', 'wrong'); });
+    nextBtn.style.display = 'none';
+    updateStatus();
+    renderBoard();
+    updateKeyboardState();
+    updateHintBtn();
+    checkWordSolved();
+  }
+
+  function updateStatus() {
+    status.textContent = `Word ${wordsPlayed} of ${sessionWordCount} — click a symbol, then guess its letter!`;
+    subStatus.textContent = `Strikes left: ${strikesLeft} | Coins: ${coins}`;
+  }
+
+  function renderCipherKey() {
+    cipherKeyEl.innerHTML = '';
+    const cracked = CQ_ALPHABET.filter(letter => unlockedLetters.has(letter));
+    if (cracked.length === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'fish-subtext';
+      hint.textContent = 'None yet — crack a symbol to add it here!';
+      cipherKeyEl.appendChild(hint);
+      return;
+    }
+    cracked.forEach(letter => {
+      const cell = document.createElement('div');
+      cell.className = 'cq-cipherkey-cell unlocked';
+      cell.textContent = letter;
+      cipherKeyEl.appendChild(cell);
+    });
+  }
+
+  function renderBoard() {
+    boardEl.innerHTML = '';
+    currentWord.split('').forEach(letter => {
+      const skey = symbolKeyFor(letter);
+      const card = document.createElement('div');
+      card.className = 'cq-card';
+      if (unlockedSymbols.has(skey)) {
+        card.textContent = letter;
+      } else {
+        card.classList.add('locked');
+        if (skey === selectedSymbolKey) card.classList.add('selected');
+        const sym = cipher.letterToSymbol[letter];
+        card.innerHTML = symbolMarkup(sym.shape, sym.hex, 26);
+        card.addEventListener('click', () => selectSymbol(skey));
+      }
+      boardEl.appendChild(card);
+    });
+  }
+
+  function selectSymbol(skey) {
+    if (!wordActive) return;
+    selectedSymbolKey = skey;
+    renderBoard();
+    updateKeyboardState();
+  }
+
+  function updateKeyboardState() {
+    const wrongSet = selectedSymbolKey ? (wrongGuesses.get(selectedSymbolKey) || new Set()) : new Set();
+    CQ_ALPHABET.forEach(letter => {
+      const btn = keyBtns[letter];
+      const alreadyUnlocked = unlockedLetters.has(letter);
+      const triedWrong = wrongSet.has(letter);
+      btn.disabled = !wordActive || !selectedSymbolKey || alreadyUnlocked || triedWrong;
+      btn.classList.toggle('correct', alreadyUnlocked);
+      btn.classList.toggle('wrong', triedWrong);
+    });
+  }
+
+  function guessLetter(letter) {
+    if (!wordActive || !selectedSymbolKey) return;
+    const skey = selectedSymbolKey;
+    if (cipher.symbolToLetter[skey] === letter) {
+      unlockedSymbols.add(skey);
+      unlockedLetters.add(letter);
+      coins++;
+      selectedSymbolKey = null;
+      renderCipherKey();
+      if (checkWordSolved()) { updateHintBtn(); return; }
+    } else {
+      strikesLeft--;
+      if (!wrongGuesses.has(skey)) wrongGuesses.set(skey, new Set());
+      wrongGuesses.get(skey).add(letter);
+      if (strikesLeft <= 0) { loseWord(); return; }
+    }
+    updateStatus();
+    renderBoard();
+    updateKeyboardState();
+    updateHintBtn();
+  }
+
+  function checkWordSolved() {
+    const solved = currentWord.split('').every(l => unlockedSymbols.has(symbolKeyFor(l)));
+    if (solved) {
+      wordActive = false;
+      status.textContent = 'Cracked it! 🎉';
+      subStatus.textContent = `Strikes left: ${strikesLeft} | Coins: ${coins}`;
+      renderBoard();
+      showNextOrEnd();
+    }
+    return solved;
+  }
+
+  function loseWord() {
+    currentWord.split('').forEach(l => {
+      const skey = symbolKeyFor(l);
+      unlockedSymbols.add(skey);
+      unlockedLetters.add(l);
+    });
+    renderCipherKey();
+    wordActive = false;
+    status.textContent = `Out of strikes! The word was "${currentWord}".`;
+    subStatus.textContent = `Coins: ${coins}`;
+    renderBoard();
+    updateKeyboardState();
+    showNextOrEnd();
+  }
+
+  function showNextOrEnd() {
+    nextBtn.textContent = wordsPlayed >= sessionWordCount ? 'New Session' : 'Next Word';
+    nextBtn.style.display = '';
+  }
+
+  function advanceWord() {
+    if (wordsPlayed >= sessionWordCount) {
+      newSession();
+    } else {
+      startWord();
+    }
+  }
+
+  function buyHint() {
+    if (!wordActive || coins < CQ_HINT_COST) return;
+    const lockedLetters = [...new Set(currentWord.split(''))].filter(l => !unlockedSymbols.has(symbolKeyFor(l)));
+    if (lockedLetters.length === 0) return;
+    coins -= CQ_HINT_COST;
+    const letter = lockedLetters[Math.floor(Math.random() * lockedLetters.length)];
+    unlockedSymbols.add(symbolKeyFor(letter));
+    unlockedLetters.add(letter);
+    renderCipherKey();
+    if (checkWordSolved()) { updateHintBtn(); return; }
+    updateStatus();
+    renderBoard();
+    updateKeyboardState();
+    updateHintBtn();
+  }
+
+  function updateHintBtn() {
+    const lockedLetters = wordActive
+      ? [...new Set(currentWord.split(''))].filter(l => !unlockedSymbols.has(symbolKeyFor(l)))
+      : [];
+    hintBtn.textContent = `Buy Hint (${CQ_HINT_COST} coin)`;
+    hintBtn.disabled = !wordActive || coins < CQ_HINT_COST || lockedLetters.length === 0;
+  }
+
+  setGrade('kindergarten');
+}
+
+
+
+/* =========================================================
+   WORD MATCH
+   Multiple-choice matching between a word and its picture,
+   in either direction (a question might show the word and ask
+   you to pick the picture, or show the picture and ask for the
+   word), plus a Rhyme Time mode. No continuous timer here - the
+   whole game only ever re-renders in response to a click or a
+   single one-shot feedback-delay timeout, so there's no risk of
+   the render-vs-click race that Farm Stand's tick loop had.
+
+   CUSTOMIZING WORDS: everything lives in the WORD_PIC_RHYME_BANK object
+   right below - this is the single shared word/emoji list used
+   by Word Match's picture-matching AND Rhyme Time modes, and
+   also by the separate Spell It! game (Word Builder, Vowel
+   Hunter), so expanding this one list adds content everywhere.
+   Each entry is { emoji, rhymes }:
+     - emoji: shown for picture-matching questions.
+     - rhymes: an array of words (plain text, not necessarily
+       in this bank) that rhyme with it. Optional / can be left
+       empty ([]) for words that don't have a clean simple
+       rhyme (e.g. "elephant") - Rhyme Time just skips those
+       when picking a target word. If two bank words genuinely
+       rhyme with each other (like dog/frog), list each other
+       in BOTH entries' rhymes arrays so Rhyme Time never picks
+       one as a "wrong" decoy for the other.
+   ========================================================= */
+const WORD_PIC_RHYME_BANK = {
+  dog:        { emoji: '🐶', rhymes: ['log', 'fog', 'jog', 'hog', 'frog'] },
+  cat:        { emoji: '🐱', rhymes: ['hat', 'bat', 'mat', 'rat'] },
+  lion:       { emoji: '🦁', rhymes: [] },
+  elephant:   { emoji: '🐘', rhymes: [] },
+  frog:       { emoji: '🐸', rhymes: ['dog', 'log', 'jog', 'fog', 'hog'] },
+  fish:       { emoji: '🐟', rhymes: ['dish', 'wish', 'swish'] },
+  apple:      { emoji: '🍎', rhymes: [] },
+  banana:     { emoji: '🍌', rhymes: [] },
+  pizza:      { emoji: '🍕', rhymes: [] },
+  watermelon: { emoji: '🍉', rhymes: [] },
+  carrot:     { emoji: '🥕', rhymes: ['parrot'] },
+  bread:      { emoji: '🍞', rhymes: ['red', 'bed', 'said', 'fed', 'sled'] },
+};
+
+const WM_REVIEW_COUNT = 10;
+const WM_CHOICE_COUNT = 4;
+const WM_FEEDBACK_MS = 900;
+
+function initWordMatch(container) {
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function wordList() { return Object.keys(WORD_PIC_RHYME_BANK); }
+  function rhymableWords() { return wordList().filter(w => WORD_PIC_RHYME_BANK[w].rhymes && WORD_PIC_RHYME_BANK[w].rhymes.length > 0); }
+
+  function buildQuestion(word) {
+    const direction = Math.random() < 0.5 ? 'wordToPicture' : 'pictureToWord';
+    const distractorPool = wordList().filter(w => w !== word);
+    const distractors = shuffle(distractorPool).slice(0, Math.min(WM_CHOICE_COUNT - 1, distractorPool.length));
+    const choices = shuffle([word, ...distractors]);
+    return { type: 'match', word, direction, choices };
+  }
+
+  function buildQueue(count) {
+    const words = shuffle(wordList()).slice(0, Math.min(count, wordList().length));
+    return words.map(buildQuestion);
+  }
+
+  // Picks a random word that has at least one known rhyme, then picks 3
+  // decoy words from the bank that are guaranteed NOT to rhyme with it -
+  // guaranteed because any bank word that genuinely rhymes with the
+  // target must already be listed in the target's own rhymes array (see
+  // the WORD_PIC_RHYME_BANK comment above), so excluding that array as a set also
+  // excludes it as a decoy.
+  function buildRhymeQuestion() {
+    const word = pick(rhymableWords());
+    const rhymes = WORD_PIC_RHYME_BANK[word].rhymes;
+    const correctRhyme = pick(rhymes);
+    const excludeSet = new Set([word, ...rhymes]);
+    const decoyPool = wordList().filter(w => !excludeSet.has(w));
+    const decoys = shuffle(decoyPool).slice(0, Math.min(WM_CHOICE_COUNT - 1, decoyPool.length));
+    const choices = shuffle([correctRhyme, ...decoys]);
+    return { type: 'rhyme', word, correctRhyme, choices };
+  }
+
+  // ---- state ----
+  let mode = null; // null (mode-select screen) | 'practice' | 'rhyme' | 'review' | 'test'
+  let queue = [];
+  let currentQuestion = null;
+  let correctCount = 0, wrongCount = 0;
+  let locked = false;
+  let advanceTimeoutId = null;
+
+  function startMode(m) {
+    mode = m;
+    correctCount = 0;
+    wrongCount = 0;
+    locked = false;
+    if (m === 'practice') {
+      queue = [];
+      currentQuestion = buildQuestion(pick(wordList()));
+    } else if (m === 'rhyme') {
+      queue = [];
+      currentQuestion = buildRhymeQuestion();
+    } else {
+      queue = buildQueue(WM_REVIEW_COUNT);
+      currentQuestion = queue[0];
+    }
+    render();
+  }
+
+  function changeMode() {
+    clearTimeout(advanceTimeoutId);
+    mode = null;
+    currentQuestion = null;
+    locked = false;
+    render();
+  }
+
+  async function finishSession() {
+    let msg;
+    if (mode === 'test') {
+      const total = correctCount + wrongCount;
+      msg = `🎉 Test complete! ${correctCount} correct, ${wrongCount} wrong (${total} attempts total).`;
+    } else {
+      msg = `🎉 Review complete! You got all ${WM_REVIEW_COUNT} words right.`;
+    }
+    const finishedMode = mode;
+    const choice = await showMessageBox(msg, ['Play Again', 'Change Mode']);
+    if (choice === 0) startMode(finishedMode);
+    else changeMode();
+  }
+
+  function handleAnswer(chosenWord) {
+    if (locked || !currentQuestion) return;
+    locked = true;
+    const isCorrect = currentQuestion.type === 'rhyme'
+      ? chosenWord === currentQuestion.correctRhyme
+      : chosenWord === currentQuestion.word;
+    if (mode === 'test') { isCorrect ? correctCount++ : wrongCount++; }
+    render({ chosen: chosenWord });
+
+    advanceTimeoutId = setTimeout(() => {
+      locked = false;
+      if (mode === 'practice') {
+        currentQuestion = buildQuestion(pick(wordList()));
+        render();
+        return;
+      }
+      if (mode === 'rhyme') {
+        currentQuestion = buildRhymeQuestion();
+        render();
+        return;
+      }
+      if (isCorrect) queue.shift();
+      else queue.push(queue.shift());
+      if (queue.length === 0) {
+        finishSession();
+      } else {
+        currentQuestion = queue[0];
+        render();
+      }
+    }, WM_FEEDBACK_MS);
+  }
+
+  // ---- rendering ----
+  function renderModeSelect() {
+    return `
+      <div class="wm-wrap">
+        <div class="game-panel wm-mode-panel">
+          <div class="wm-title">🃏 Word Match</div>
+          <div class="wm-mode-desc">Match each word to its picture, or the picture to its word!</div>
+          <div class="wm-mode-row">
+            <button class="wm-mode-btn" data-action="wm-start" data-mode="practice">
+              <div class="wm-mode-icon">🎯</div>
+              <div class="wm-mode-name">Practice</div>
+              <div class="wm-mode-sub">Endless play, no scoring</div>
+            </button>
+            <button class="wm-mode-btn" data-action="wm-start" data-mode="rhyme">
+              <div class="wm-mode-icon">🎵</div>
+              <div class="wm-mode-name">Rhyme Time</div>
+              <div class="wm-mode-sub">Pick the word that rhymes</div>
+            </button>
+            <button class="wm-mode-btn" data-action="wm-start" data-mode="review">
+              <div class="wm-mode-icon">📖</div>
+              <div class="wm-mode-name">Review</div>
+              <div class="wm-mode-sub">10 words, missed ones repeat</div>
+            </button>
+            <button class="wm-mode-btn" data-action="wm-start" data-mode="test">
+              <div class="wm-mode-icon">📝</div>
+              <div class="wm-mode-name">Test</div>
+              <div class="wm-mode-sub">10 words, scored</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMatchScreen(feedback) {
+    const modeLabel = { practice: '🎯 Practice', review: '📖 Review', test: '📝 Test' }[mode];
+    let progressHtml = '';
+    if (mode === 'review') {
+      progressHtml = `<div class="wm-progress">${WM_REVIEW_COUNT - queue.length}/${WM_REVIEW_COUNT} mastered</div>`;
+    } else if (mode === 'test') {
+      progressHtml = `<div class="wm-progress">${WM_REVIEW_COUNT - queue.length}/${WM_REVIEW_COUNT} mastered · ✅ ${correctCount} ❌ ${wrongCount}</div>`;
+    }
+    const q = currentQuestion;
+    const promptHtml = q.direction === 'wordToPicture'
+      ? `<div class="wm-prompt-word">${q.word}</div>`
+      : `<div class="wm-prompt-emoji">${WORD_PIC_RHYME_BANK[q.word].emoji}</div>`;
+
+    const choicesHtml = q.choices.map(choiceWord => {
+      let cls = 'wm-choice-btn';
+      if (feedback) {
+        if (choiceWord === q.word) cls += ' correct';
+        else if (choiceWord === feedback.chosen) cls += ' wrong';
+      }
+      const isWordChoice = q.direction === 'pictureToWord';
+      const label = isWordChoice ? choiceWord : WORD_PIC_RHYME_BANK[choiceWord].emoji;
+      const spanCls = isWordChoice ? 'wm-choice-word' : 'wm-choice-emoji';
+      return `<button class="${cls}" data-action="wm-answer" data-word="${choiceWord}" ${feedback ? 'disabled' : ''}><span class="${spanCls}">${label}</span></button>`;
+    }).join('');
+
+    return `
+      <div class="wm-wrap">
+        <div class="wm-topbar">
+          <div class="wm-mode-badge">${modeLabel}</div>
+          ${progressHtml}
+          <button class="chip-btn" data-action="wm-change-mode">↩ Change Mode</button>
+        </div>
+        <div class="game-panel wm-question-panel">
+          <div class="wm-prompt">${promptHtml}</div>
+          <div class="wm-choices-grid">${choicesHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderRhymeScreen(feedback) {
+    const q = currentQuestion;
+    const choicesHtml = q.choices.map(choiceWord => {
+      let cls = 'wm-choice-btn';
+      if (feedback) {
+        if (choiceWord === q.correctRhyme) cls += ' correct';
+        else if (choiceWord === feedback.chosen) cls += ' wrong';
+      }
+      return `<button class="${cls}" data-action="wm-answer" data-word="${choiceWord}" ${feedback ? 'disabled' : ''}><span class="wm-choice-word">${choiceWord}</span></button>`;
+    }).join('');
+    return `
+      <div class="wm-wrap">
+        <div class="wm-topbar">
+          <div class="wm-mode-badge">🎵 Rhyme Time</div>
+          <button class="chip-btn" data-action="wm-change-mode">↩ Change Mode</button>
+        </div>
+        <div class="game-panel wm-question-panel">
+          <div class="tt-instructions">Which word rhymes with...</div>
+          <div class="wm-prompt-emoji">${WORD_PIC_RHYME_BANK[q.word].emoji}</div>
+          <div class="wm-prompt-word">${q.word}</div>
+          <div class="wm-choices-grid">${choicesHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render(feedback) {
+    if (!mode) { container.innerHTML = renderModeSelect(); return; }
+    container.innerHTML = currentQuestion.type === 'rhyme' ? renderRhymeScreen(feedback) : renderMatchScreen(feedback);
+  }
+
+  container.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    const action = el.dataset.action;
+    if (action === 'wm-start') startMode(el.dataset.mode);
+    else if (action === 'wm-answer') handleAnswer(el.dataset.word);
+    else if (action === 'wm-change-mode') changeMode();
+  });
+
+  render();
+
+  return function cleanup() {
+    clearTimeout(advanceTimeoutId);
+  };
+}
+
+
+/* =========================================================
+   SPELL IT!
+   Two spelling-practice modes sharing the WORD_PIC_RHYME_BANK dictionary
+   defined up in Word Match - expanding that one list adds
+   content here too. No continuous timer, same one-shot-timeout
+   pattern as the other games.
+
+   Difficulty controls word length (via SPELL_DIFFICULTY below)
+   AND decoy-tile counts for both modes. Word selection isn't a
+   hard cutoff for medium/hard - each has a "preferred" length
+   band that's picked most of the time (75%), falling back to
+   the full eligible pool otherwise, so medium leans 5-6 letters
+   and hard leans 7+ without making shorter/longer words
+   impossible.
+
+   - Word Builder: tap scrambled letter tiles in the right order
+     to spell the target word, mixed in with decoy letters (not
+     in the word at all, so they can never match and are always
+     a "wrong" tap). A wrong tap is a "gentle" shake - no
+     penalty, no lock, just try again.
+   - Vowel Hunter: every vowel in the word starts blanked out;
+     consonants are shown normally. Tapping a tile fills the
+     leftmost still-blank vowel that needs that letter (so a
+     word with two blanked "e"s just needs two "e" tiles tapped,
+     in either order) - same tap-to-fill, gentle-shake-on-miss
+     interaction as Word Builder. Decoy tiles are drawn from
+     whichever vowels the word doesn't need, repeating as
+     necessary since there are only 5 vowels total.
+   ========================================================= */
+const SPELL_VOWELS = ['a', 'e', 'i', 'o', 'u'];
+
+const SPELL_DIFFICULTY = {
+  easy:   { label: 'Easy (≤4 letters)',   maxLen: 4,        preferMin: null, preferMax: null,  builderDecoys: 0, vowelDecoys: 2 },
+  medium: { label: 'Medium (≤6 letters)', maxLen: 6,        preferMin: 5,    preferMax: 6,      builderDecoys: 2, vowelDecoys: 4 },
+  hard:   { label: 'Hard (any length)',   maxLen: Infinity, preferMin: 7,    preferMax: Infinity, builderDecoys: 4, vowelDecoys: 6 },
+};
+
+function initSpelling(container) {
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function wordList() { return Object.keys(WORD_PIC_RHYME_BANK); }
+
+  // Eligible = within the difficulty's max length. Most of the time (75%)
+  // narrows further to the "preferred" band (e.g. medium leans 5-6
+  // letters even though 3-4 letter words are also technically eligible),
+  // falling back to the full eligible pool the rest of the time for
+  // variety, or if the preferred band happens to be empty.
+  function pickWordForDifficulty(diffCfg) {
+    const allWords = wordList();
+    const eligible = allWords.filter(w => w.length <= diffCfg.maxLen);
+    const pool = eligible.length ? eligible : allWords;
+    if (diffCfg.preferMin != null) {
+      const preferred = pool.filter(w => w.length >= diffCfg.preferMin && w.length <= diffCfg.preferMax);
+      if (preferred.length && Math.random() < 0.75) return pick(preferred);
+    }
+    return pick(pool);
+  }
+
+  // Random letters guaranteed not to appear anywhere in the word, so a
+  // decoy tile's character can never accidentally match a needed letter.
+  function pickDecoyLetters(word, count) {
+    const wordLetters = new Set(word.split(''));
+    const alphabet = 'abcdefghijklmnopqrstuvwxyz'.split('').filter(l => !wordLetters.has(l));
+    return shuffle(alphabet).slice(0, count);
+  }
+
+  let difficulty = 'medium';
+
+  function buildWordBuilderRound() {
+    const diffCfg = SPELL_DIFFICULTY[difficulty];
+    const word = pickWordForDifficulty(diffCfg);
+    const realLetters = word.split('').map((ch, i) => ({ id: i, ch, used: false }));
+    const decoyChars = pickDecoyLetters(word, diffCfg.builderDecoys);
+    const decoyLetters = decoyChars.map((ch, i) => ({ id: word.length + i, ch, used: false }));
+    const letters = [...realLetters, ...decoyLetters];
+    const scrambleOrder = shuffle(letters.map(l => l.id));
+    return { type: 'builder', word, letters, scrambleOrder, progress: 0, complete: false };
+  }
+
+  function buildVowelHunterRound() {
+    const diffCfg = SPELL_DIFFICULTY[difficulty];
+    const word = pickWordForDifficulty(diffCfg);
+    const vowelPositions = [];
+    for (let i = 0; i < word.length; i++) if (SPELL_VOWELS.includes(word[i])) vowelPositions.push(i);
+
+    const neededVowelChars = vowelPositions.map(i => word[i]); // e.g. ['e','e','a'], duplicates kept
+    const realTiles = neededVowelChars.map((ch, i) => ({ id: i, ch, used: false }));
+
+    const neededSet = new Set(neededVowelChars);
+    const notNeeded = SPELL_VOWELS.filter(v => !neededSet.has(v));
+    const decoyTiles = [];
+    for (let i = 0; i < diffCfg.vowelDecoys && notNeeded.length > 0; i++) {
+      decoyTiles.push({ id: realTiles.length + i, ch: notNeeded[i % notNeeded.length], used: false });
+    }
+
+    const tiles = [...realTiles, ...decoyTiles];
+    const scrambleOrder = shuffle(tiles.map(t => t.id));
+    const answered = vowelPositions.map(() => false);
+    return { type: 'vowel', word, vowelPositions, tiles, scrambleOrder, answered, filledCount: 0, complete: false };
+  }
+
+  // ---- state ----
+  let mode = null; // null (mode-select) | 'builder' | 'vowel'
+  let round = null;
+  let shakeTileId = null;
+  let locked = false;
+  let advanceTimeoutId = null;
+
+  function startMode(m) {
+    mode = m;
+    locked = false;
+    shakeTileId = null;
+    round = m === 'builder' ? buildWordBuilderRound() : buildVowelHunterRound();
+    render();
+  }
+
+  function changeMode() {
+    clearTimeout(advanceTimeoutId);
+    mode = null;
+    round = null;
+    locked = false;
+    render();
+  }
+
+  function handleBuilderTile(id) {
+    if (locked) return;
+    const letterObj = round.letters.find(l => l.id === id);
+    if (!letterObj || letterObj.used) return;
+    const neededChar = round.word[round.progress];
+    if (letterObj.ch === neededChar) {
+      letterObj.used = true;
+      round.progress++;
+      if (round.progress === round.word.length) {
+        round.complete = true;
+        locked = true;
+        render();
+        advanceTimeoutId = setTimeout(() => {
+          locked = false;
+          round = buildWordBuilderRound();
+          render();
+        }, 1300);
+      } else {
+        render();
+      }
+    } else {
+      // Gentle, no-penalty feedback: shake just this tile, no lock.
+      shakeTileId = id;
+      render();
+      setTimeout(() => {
+        shakeTileId = null;
+        render();
+      }, 350);
+    }
+  }
+
+  function handleVowelTile(id) {
+    if (locked) return;
+    const tileObj = round.tiles.find(t => t.id === id);
+    if (!tileObj || tileObj.used) return;
+    // Fill the leftmost still-blank vowel position that needs this letter.
+    const targetIdx = round.vowelPositions.findIndex((pos, k) => !round.answered[k] && round.word[pos] === tileObj.ch);
+    if (targetIdx !== -1) {
+      tileObj.used = true;
+      round.answered[targetIdx] = true;
+      round.filledCount++;
+      if (round.filledCount === round.vowelPositions.length) {
+        round.complete = true;
+        locked = true;
+        render();
+        advanceTimeoutId = setTimeout(() => {
+          locked = false;
+          round = buildVowelHunterRound();
+          render();
+        }, 1300);
+      } else {
+        render();
+      }
+    } else {
+      shakeTileId = id;
+      render();
+      setTimeout(() => {
+        shakeTileId = null;
+        render();
+      }, 350);
+    }
+  }
+
+  // ---- rendering ----
+  function renderModeSelect() {
+    return `
+      <div class="wm-wrap">
+        <div class="game-panel wm-mode-panel">
+          <div class="wm-title">🔤 Spell It!</div>
+          <div class="wm-mode-desc">Practice spelling and vowel sounds!</div>
+          <div class="tt-settings-section">
+            <div class="tt-settings-label">Difficulty (word length)</div>
+            <div class="chip-toggle">
+              ${Object.entries(SPELL_DIFFICULTY).map(([id, cfg]) => `<button class="chip-btn ${difficulty === id ? 'active' : ''}" data-action="sp-set-difficulty" data-difficulty="${id}">${cfg.label}</button>`).join('')}
+            </div>
+          </div>
+          <div class="wm-mode-row">
+            <button class="wm-mode-btn" data-action="sp-start" data-mode="builder">
+              <div class="wm-mode-icon">🔤</div>
+              <div class="wm-mode-name">Word Builder</div>
+              <div class="wm-mode-sub">Tap letters in order to spell it</div>
+            </button>
+            <button class="wm-mode-btn" data-action="sp-start" data-mode="vowel">
+              <div class="wm-mode-icon">🔡</div>
+              <div class="wm-mode-name">Vowel Hunter</div>
+              <div class="wm-mode-sub">Tap the vowels to fill in the word</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWordBuilder() {
+    const q = round;
+    const slotsHtml = q.word.split('').map((ch, i) => {
+      const filled = i < q.progress;
+      return `<div class="sp-slot ${filled ? 'filled' : ''}">${filled ? ch : ''}</div>`;
+    }).join('');
+    const tilesHtml = q.scrambleOrder
+      .filter(id => !q.letters.find(l => l.id === id).used)
+      .map(id => {
+        const letterObj = q.letters.find(l => l.id === id);
+        const shakeCls = shakeTileId === id ? 'shake' : '';
+        return `<button class="sp-tile ${shakeCls}" data-action="sp-builder-tile" data-id="${id}">${letterObj.ch}</button>`;
+      }).join('');
+    return `
+      <div class="wm-wrap">
+        <div class="wm-topbar">
+          <div class="wm-mode-badge">🔤 Word Builder</div>
+          <button class="chip-btn" data-action="sp-change-mode">↩ Change Mode</button>
+        </div>
+        <div class="game-panel tt-question-panel">
+          <div class="tt-instructions">Tap the letters in order to spell the word!</div>
+          <div class="sp-target-emoji">${WORD_PIC_RHYME_BANK[q.word].emoji}</div>
+          <div class="sp-slots-row">${slotsHtml}</div>
+          <div class="sp-tile-row">${tilesHtml}</div>
+          ${q.complete ? `<div class="tt-feedback correct">✅ ${q.word}!</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVowelHunter() {
+    const q = round;
+    const slotsHtml = q.word.split('').map((ch, i) => {
+      const vIdx = q.vowelPositions.indexOf(i);
+      if (vIdx === -1) return `<div class="sp-slot filled">${ch}</div>`; // consonant, always shown
+      const isAnswered = q.answered[vIdx];
+      return `<div class="sp-slot ${isAnswered ? 'filled' : ''}">${isAnswered ? ch : ''}</div>`;
+    }).join('');
+    const tilesHtml = q.scrambleOrder
+      .filter(id => !q.tiles.find(t => t.id === id).used)
+      .map(id => {
+        const tileObj = q.tiles.find(t => t.id === id);
+        const shakeCls = shakeTileId === id ? 'shake' : '';
+        return `<button class="sp-tile ${shakeCls}" data-action="sp-vowel-tile" data-id="${id}">${tileObj.ch}</button>`;
+      }).join('');
+    return `
+      <div class="wm-wrap">
+        <div class="wm-topbar">
+          <div class="wm-mode-badge">🔡 Vowel Hunter</div>
+          <button class="chip-btn" data-action="sp-change-mode">↩ Change Mode</button>
+        </div>
+        <div class="game-panel tt-question-panel">
+          <div class="tt-instructions">Tap the vowels to fill in the word!</div>
+          <div class="sp-target-emoji">${WORD_PIC_RHYME_BANK[q.word].emoji}</div>
+          <div class="sp-slots-row">${slotsHtml}</div>
+          <div class="sp-tile-row">${tilesHtml}</div>
+          ${q.complete ? `<div class="tt-feedback correct">✅ ${q.word}!</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    if (!mode) { container.innerHTML = renderModeSelect(); return; }
+    container.innerHTML = mode === 'builder' ? renderWordBuilder() : renderVowelHunter();
+  }
+
+  container.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el || el.disabled) return;
+    const action = el.dataset.action;
+    if (action === 'sp-set-difficulty') {
+      difficulty = el.dataset.difficulty;
+      render();
+    } else if (action === 'sp-start') startMode(el.dataset.mode);
+    else if (action === 'sp-change-mode') changeMode();
+    else if (action === 'sp-builder-tile') handleBuilderTile(Number(el.dataset.id));
+    else if (action === 'sp-vowel-tile') handleVowelTile(Number(el.dataset.id));
+  });
+
+  render();
+
+  return function cleanup() {
+    clearTimeout(advanceTimeoutId);
+  };
+}
+
+renderHub();
+</script>
+</body>
+</html>
