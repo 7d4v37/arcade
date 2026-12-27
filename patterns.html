@@ -63,14 +63,14 @@ const WORD_BANKS = {
 };
 const MAT_COLOR_KEYS = ['red', 'green', 'blue', 'yellow', 'orange', 'purple', 'white', 'grey'];
 const MAT_COLORS = {
-  red:    { bg: '#e6483a', text: '#ffffff' },
-  green:  { bg: '#3cb464', text: '#ffffff' },
-  blue:   { bg: '#3d8fe0', text: '#ffffff' },
-  yellow: { bg: '#f2c94c', text: '#3a2a06' },
-  orange: { bg: '#f2994a', text: '#3a2206' },
-  purple: { bg: '#9b6fd6', text: '#ffffff' },
+  red:    { bg: '#ff0d0d', text: '#ffffff' },
+  green:  { bg: '#1ad62d', text: '#ffffff' },
+  blue:   { bg: '#2265e5', text: '#ffffff' },
+  yellow: { bg: '#eef927', text: '#3a2a06' },
+  orange: { bg: '#ff731e', text: '#3a2206' },
+  purple: { bg: '#c22be4', text: '#ffffff' },
   white:  { bg: '#f5f5f5', text: '#2a2a2a' },
-  grey:   { bg: '#8a8f98', text: '#ffffff' },
+  grey:   { bg: '#363636', text: '#ffffff' },
 };
 
 // Per-mode Speed tiers, in milliseconds. Tune these directly —
@@ -107,9 +107,9 @@ const MP_REVEAL_MS = 1500;
 const MP_COPYCAT_REST_MS = 500;
 
 const MP_MODES = [
-  { id: 'copycat', name: 'Copy Cat', icon: '🐱', desc: 'Match the lit-up colors with your paper.' },
-  { id: 'spellingspider', name: 'Spelling Spider', icon: '🕷️', desc: 'Spell the word by color order.' },
-  { id: 'mathmonkey', name: 'Math Monkey', icon: '🐵', desc: 'Solve the equation, pick the color.' },
+  { id: 'copycat', name: 'Copy Cat', icon: '🐈', desc: 'Match the lit-up colors with your paper.' },
+  { id: 'spellingspider', name: 'Spell Spider', icon: '🕷️', desc: 'Spell the word by color order.' },
+  { id: 'mathmonkey', name: 'Math Monkey', icon: '🐒', desc: 'Solve the equation, pick the color.' },
   { id: 'hungryhippo', name: 'Hungry Hippo', icon: '🦛', desc: 'Which sign compares the numbers?' },
 ];
 
@@ -357,7 +357,7 @@ function initMatParty(container) {
         { key: 'classic', label: '🔄 Classic' },
         { key: 'flowing', label: '🌊 Flowing' },
       ], settings.pattern, key => { settings.pattern = key; render(); }));
-      panel.appendChild(mpChipGroup('Number of Mats', [4, 6, 8].map(n => ({ key: n, label: String(n) })),
+      panel.appendChild(mpChipGroup('Number of Mats', [4, 5, 6, 7, 8].map(n => ({ key: n, label: String(n) })),
         settings.matCount, key => { settings.matCount = key; render(); }));
     } else if (selectedMode === 'spellingspider') {
       panel.appendChild(mpChipGroup('Word Length', [3, 4, 5, 6].map(n => ({ key: n, label: String(n) })),
@@ -572,19 +572,19 @@ function initMatParty(container) {
     resultLine.textContent = phase === 'reveal' ? mpResultText() : '';
     panel.appendChild(resultLine);
 
+    const track = document.createElement('div');
+    track.className = 'mp-progress-track';
     if (phase === 'question') {
-      const track = document.createElement('div');
-      track.className = 'mp-progress-track';
       const bar = document.createElement('div');
       bar.className = 'mp-progress-bar';
       track.appendChild(bar);
-      panel.appendChild(track);
       const speedMs = MP_SPEED_OPTIONS_BY_MODE[selectedMode].find(s => s.key === modeSettings[selectedMode].speed).ms;
       requestAnimationFrame(() => {
         bar.style.transition = `width ${speedMs}ms linear`;
         bar.style.width = '0%';
       });
     }
+    panel.appendChild(track);
 
     const mats = mpBuildMats();
     const layout = mpLayoutFor(mats.length);
@@ -626,7 +626,7 @@ function initMatParty(container) {
    pattern by ear as well as by eye.
    ========================================================= */
 
-const FFL_COLORS = ['#e8ff6b', '#ff6ec7', '#5ff0ff', '#ffb84d', '#c792ff', '#6ec3ff'];
+const FFL_COLORS = ['#daff47', '#ff5dc0', '#a5fff9', '#ff762c', '#14ff67', '#ff1818'];
 // Each entry is a full scale of note frequencies (Hz), listed low to
 // high. A scale is picked at random per game session, and the first
 // `fireflyCount` notes of it are handed out to the fireflies in
@@ -643,7 +643,7 @@ const FFL_SPEED_OPTIONS = [
 
 function initFireflyFlash(container) {
   let screen = 'settings'; // 'settings' | 'play' | 'gameover'
-  let fireflyCount = 5;
+  let fireflyCount = 4;
   let speedKey = 'normal';
   let soundOn = true;
 
@@ -698,10 +698,10 @@ function initFireflyFlash(container) {
 
     const title = document.createElement('div');
     title.className = 'status-line';
-    title.textContent = '🪲 Watch the pattern, then repeat it back!';
+    title.textContent = 'Watch the pattern, then repeat it back!';
     panel.appendChild(title);
 
-    panel.appendChild(ffSettingsGroup('Number of Fireflies', [4, 5, 6].map(n =>
+    panel.appendChild(ffSettingsGroup('Number of Fireflies', [3, 4, 5, 6].map(n =>
       ffChip(String(n), fireflyCount === n, () => { fireflyCount = n; render(); }))));
 
     panel.appendChild(ffSettingsGroup('Speed', FFL_SPEED_OPTIONS.map(s =>
@@ -770,7 +770,7 @@ function initFireflyFlash(container) {
 
     const title = document.createElement('div');
     title.className = 'status-line';
-    title.textContent = '💫 Game Over!';
+    title.textContent = 'Game Over!';
     panel.appendChild(title);
 
     const scoreLine = document.createElement('div');
@@ -787,7 +787,7 @@ function initFireflyFlash(container) {
     btnRow.className = 'sb-controls-row';
     const againBtn = document.createElement('button');
     againBtn.className = 'primary-btn';
-    againBtn.textContent = '🔁 Play Again';
+    againBtn.textContent = 'Play Again';
     againBtn.addEventListener('click', playAgain);
     btnRow.appendChild(againBtn);
 
@@ -805,7 +805,7 @@ function initFireflyFlash(container) {
     if (!statusEl) return;
     statsEl.textContent = `🔥 Round: ${sequence.length}    🏆 Best: ${bestRound}`;
     if (phase === 'watching') statusEl.textContent = '👀 Watch the pattern...';
-    else if (phase === 'input') statusEl.textContent = '🎯 Your turn! Repeat it back.';
+    else if (phase === 'input') statusEl.textContent = 'Your turn! Repeat it back.';
     else statusEl.textContent = '✨ Nice! Get ready...';
 
     dotsEl.innerHTML = '';
@@ -1379,7 +1379,7 @@ function initPatternGame(container) {
    keeps the current player's turn; a miss passes the turn to
    the next player.
    ========================================================= */
-const CM_ICONS = ['🐵', '🐶', '🐱', '🦁', '🐸', '🐼', '🦊', '🐰', '🐻', '🐨', '🐯', '🦄', '🐷', '🐮', '🐔', '🐧', '🦋', '🐝', '🐢', '🐙', '🍎', '🍌', '🍇', '🍉', '🍓', '🍒', '🍍', '🥕', '🌟', '⚽'];
+const CM_ICONS = ['🐶', '🐱', '🐭', '🐷', '🐮', '🐴', '🐔', '🐸', '🐢', '🐰', '🐞', '🐌', '🦋', '🐝', '🦝', '🦊', '🐻', '🦞', '🐨', '🐼', '🐯', '🦒', '🦓', '🐵', '🦚', '🐧', '🐙', '🐬'];
 const CM_DIFFICULTY = {
   easy: { pairs: 10, cols: 5 },
   medium: { pairs: 18, cols: 6 },
@@ -1612,7 +1612,7 @@ function initCardMatch(container) {
    in either area - clicking just one instance is enough to
    register the match, they don't need to find both.
    ========================================================= */
-const SI_ICONS = ['🐵', '🐶', '🐱', '🦁', '🐸', '🐼', '🦊', '🐰', '🍎', '🍌', '🍇', '⚽', '🎈', '🌟', '❤️', '🎵', '🚗', '✈️', '🌈', '☀️', '🌙', '🍕', '🎂', '🐠'];
+const SI_ICONS = ['🏁', '👓', '💎', '🎸', '🔔', '🎺', '✂️', '⌛', '🔎', '🔦', '⚽', '🎈', '💡', '🎵', '🚗', '✈️', '🍕', '🎂', '🐠', '🔑', '🚽', '🧯', '👑', '⚓', '🏆'];
 
 function initSpotIt(container) {
   let areaA, areaB, sharedIcon;
@@ -1706,6 +1706,9 @@ function initSpotIt(container) {
     if (icon === sharedIcon) {
       const elapsed = performance.now() - startTime;
       roundActive = false;
+      [...document.querySelectorAll('button')]
+        .filter(b => b.textContent.trim() === icon)
+        .forEach(b => b.classList.add('correct'));
       roundsPlayed++;
       totalTime += elapsed;
       if (fastest === null || elapsed < fastest) fastest = elapsed;

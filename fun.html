@@ -28,12 +28,13 @@
    To add a new minigame later: write an init() function and add one entry here. That's the whole integration point.
    ========================================================= */
 const GAMES = [
-  { id: 'mining',      name: 'Sunstone Mine',    icon: '⛏️', color: 'sun',       ready: true, init: initMining },
-  { id: 'pet',         name: 'Emoji Pet',        icon: '😎', color: 'mint',      ready: true, init: initEmojiPet },
-  { id: 'tunnel',      name: 'Rocket Rush',      icon: '🚀', color: 'sky',     ready: true, init: initTunnelDash },
-  { id: 'cab',         name: 'Taxi Simulator',   icon: '🚕', color: 'grape',       ready: true, init: initCabRush },
-  { id: 'reeldeal',    name: 'Reel Deal',        icon: '🎣', color: 'coral',       ready: true, init: initFishing },
-  { id: 'farmstand',   name: 'Farm Stand',       icon: '🌾', color: 'tangerine',       ready: true, init: initFarm },
+  { id: 'mining',      name: 'Sunstone Mine',   icon: '⛏️', color: 'sun',       ready: true, init: initMining },
+  { id: 'pet',         name: 'Moji Pet',        icon: '😎', color: 'mint',      ready: true, init: initEmojiPet },
+  { id: 'tunnel',      name: 'Rocket Rush',     icon: '🚀', color: 'sky',     ready: true, init: initTunnelDash },
+  { id: 'cab',         name: 'Taxi Simulator',  icon: '🚕', color: 'grape',       ready: true, init: initCabRush },
+  { id: 'reeldeal',    name: 'Reel Deal',       icon: '🎣', color: 'coral',       ready: true, init: initFishing },
+  { id: 'farmstand',   name: 'Farm Stand',      icon: '🌾', color: 'tangerine',       ready: true, init: initFarm },
+  { id: 'lava',        name: 'The Floor Is Lava', icon: '🔥', color: 'sun',   ready: true, init: initLavaFloor },
 ];
 
 
@@ -67,18 +68,18 @@ function initMining(container) {
   const VIEW_ROWS = 12;      // rows visible in the viewport at once
   const HARDNESS_MAX = 5;
   const POWER_COST_PER_HARDNESS = 3;
-  const SENSOR_RADIUS = 2;
+  const SENSOR_RADIUS = 3;
   const SENSOR_POWER_DRAIN = 1; // per sensor, per move, while active
-  const RECALL_FUEL_PER_ROW = 0.6;
+  const RECALL_FUEL_PER_ROW = 0.5;
   const RELIC_CARGO_COST = 5;
   const RELIC_VALUE = 500;
-  const RELIC_ROW = MAX_DEPTH - 2;
-  const RELIC_COL = Math.floor(GRID_COLS / 2);
+  const RELIC_ROW = Math.floor(Math.random() * 2) + (MAX_DEPTH - 2); //MAX_DEPTH - 2;
+  const RELIC_COL = Math.floor(Math.random() * GRID_COLS); //Math.floor(GRID_COLS / 2);
 
   const HARDNESS_COLORS = { 1: '#8a6a4f', 2: '#75593f', 3: '#5e4732', 4: '#463424', 5: '#2c2118' };
   const SURFACE_BG = '#5fc9f5';   // sky blue, row 0 only
   const TOPSOIL_BG = '#a9805a';   // light brown, row 1
-  const DEEP_BG = '#140f0b';      // near-black, bottom row
+  const DEEP_BG = '#0b0705';      // near-black, bottom row
 
   function hexToRgb(hex) {
     const v = hex.replace('#', '');
@@ -137,16 +138,29 @@ function initMining(container) {
       hazardChance: 0.15, hazard: { lava: 100 } },
   ];
 
+  //const UPGRADES = {
+  //  fuel:  { label: 'Fuel Tank',  unit: 'fuel',  capacities: [45, 65, 90, 120, 155], costs: [35, 70, 120, 190] },
+  //  power: { label: 'Power Cell', unit: 'power', capacities: [30, 48, 70, 98, 130], costs: [35, 70, 120, 190] },
+  //  cargo: { label: 'Cargo Hold', unit: 'slots', capacities: [4, 6, 8, 10, 13], costs: [30, 60, 100, 160] },
+  //  drill: { label: 'Drill Rig',  unit: 'tier',  capacities: [1, 2, 3, 4, 5], costs: [40, 90, 160, 270] },
+  //};
+  //const UNLOCKS = {
+  //  treasureSensor: { label: 'Treasure Sensor', desc: 'Reveals nearby ore through rock (costs power while on)', cost: 60 },
+  //  hazardSensor:   { label: 'Hazard Sensor',   desc: 'Reveals nearby hazards through rock (costs power while on)', cost: 60 },
+  //  recall:         { label: 'Recall Beacon',   desc: 'Instantly return to the surface for half the fuel cost', cost: 140 },
+  //};
+
+  // ** for TESTING ** originals above //
   const UPGRADES = {
-    fuel:  { label: 'Fuel Tank',  unit: 'fuel',  capacities: [45, 65, 90, 120, 155], costs: [35, 70, 120, 190] },
-    power: { label: 'Power Cell', unit: 'power', capacities: [30, 48, 70, 98, 130], costs: [35, 70, 120, 190] },
-    cargo: { label: 'Cargo Hold', unit: 'slots', capacities: [4, 6, 8, 10, 13], costs: [30, 60, 100, 160] },
-    drill: { label: 'Drill Rig',  unit: 'tier',  capacities: [1, 2, 3, 4, 5], costs: [40, 90, 160, 270] },
+    fuel:  { label: 'Fuel Tank',  unit: 'fuel',  capacities: [45, 65, 90, 120, 155], costs: [1, 1, 1, 1] },
+    power: { label: 'Power Cell', unit: 'power', capacities: [30, 48, 70, 98, 130], costs: [1, 1, 1, 1] },
+    //cargo: { label: 'Cargo Hold', unit: 'slots', capacities: [4, 6, 8, 10, 13], costs: [1, 1, 1, 1] },
+    drill: { label: 'Drill Rig',  unit: 'tier',  capacities: [1, 2, 3, 4, 5], costs: [1, 1, 1, 1] },
   };
   const UNLOCKS = {
-    treasureSensor: { label: 'Treasure Sensor', desc: 'Reveals nearby ore through rock (costs power while on)', cost: 100 },
-    hazardSensor:   { label: 'Hazard Sensor',   desc: 'Reveals nearby hazards through rock (costs power while on)', cost: 100 },
-    recall:         { label: 'Recall Beacon',   desc: 'Instantly return to the surface for a fuel cost', cost: 180 },
+    treasureSensor: { label: 'Treasure Sensor', desc: 'Reveals nearby ore through rock (costs power while on)', cost: 1 },
+    hazardSensor:   { label: 'Hazard Sensor',   desc: 'Reveals nearby hazards through rock (costs power while on)', cost: 1 },
+    recall:         { label: 'Recall Beacon',   desc: 'Instantly return to the surface for half the fuel cost', cost: 1 },
   };
 
   // ---- persistent state (survives hub <-> dig transitions) ----
@@ -170,7 +184,7 @@ function initMining(container) {
 
   function fuelCapacity() { return UPGRADES.fuel.capacities[levels.fuel - 1]; }
   function powerCapacity() { return UPGRADES.power.capacities[levels.power - 1]; }
-  function cargoCapacity() { return UPGRADES.cargo.capacities[levels.cargo - 1]; }
+  function cargoCapacity() { return 8; } //{ return UPGRADES.cargo.capacities[levels.cargo - 1]; }
   function drillTier() { return UPGRADES.drill.capacities[levels.drill - 1]; }
 
   function weightedPick(weights) {
@@ -236,7 +250,7 @@ function initMining(container) {
 
     const stats = document.createElement('div');
     stats.className = 'mine-hub-stats';
-    stats.innerHTML = `<span class="coin">\u25CF ${wallet} coins</span> &nbsp;\u2022&nbsp; Deepest: ${deepestRow} &nbsp;\u2022&nbsp; ${hasWon ? 'Sunstone recovered! \uD83C\uDFC6' : 'Sunstone: undiscovered'}`;
+    stats.innerHTML = `<span class="coin">\u2022 Coins: ${wallet}</span> &nbsp;&nbsp;&nbsp;\u2022&nbsp; Deepest: ${deepestRow} &nbsp;&nbsp;&nbsp;\u2022&nbsp; ${hasWon ? 'Sunstone recovered! \uD83C\uDFC6' : 'Sunstone: undiscovered'}`;
     panel.appendChild(stats);
 
     const shop = document.createElement('div');
@@ -362,7 +376,7 @@ function initMining(container) {
   }
 
   /* ---------------- DIG SCREEN ---------------- */
-  let canvas, ctx, hudFuelFill, hudPowerFill, hudCargoFill, hudFuelLabel, hudPowerLabel, hudCargoLabel, depthLabel;
+  let canvas, ctx, hudFuelFill, hudPowerFill, hudCargoFill, hudFuelLabel, hudPowerLabel, hudCargoLabel, depthLabel, treasureBtn, hazardBtn, recallBtn;
 
   function renderDigScreen() {
     const panel = document.createElement('div');
@@ -386,22 +400,29 @@ function initMining(container) {
     ctx = canvas.getContext('2d');
     panel.appendChild(canvas);
 
-    const dpad = document.createElement('div');
-    dpad.className = 'dpad';
-    dpad.appendChild(makeDpadBtn('dpad-up', '\u2191', 0, -1));
-    dpad.appendChild(makeDpadBtn('dpad-left', '\u2190', -1, 0));
-    dpad.appendChild(makeDpadBtn('dpad-right', '\u2192', 1, 0));
-    dpad.appendChild(makeDpadBtn('dpad-down', '\u2193', 0, 1));
-    panel.appendChild(dpad);
+    //const dpad = document.createElement('div');
+    //dpad.className = 'dpad';
+    //dpad.appendChild(makeDpadBtn('dpad-up', '\u2191', 0, -1));
+    //dpad.appendChild(makeDpadBtn('dpad-left', '\u2190', -1, 0));
+    //dpad.appendChild(makeDpadBtn('dpad-right', '\u2192', 1, 0));
+    //dpad.appendChild(makeDpadBtn('dpad-down', '\u2193', 0, 1));
+    //panel.appendChild(dpad);
 
     const toolbar = document.createElement('div');
     toolbar.className = 'mine-toolbar';
-    if (unlocked.treasureSensor) toolbar.appendChild(makeSensorBtn('treasure', 'Treasure Sensor'));
-    if (unlocked.hazardSensor) toolbar.appendChild(makeSensorBtn('hazard', 'Hazard Sensor'));
+    if (unlocked.treasureSensor) {
+      treasureBtn = makeSensorBtn('treasure', 'Treasure Sensor');
+      toolbar.appendChild(treasureBtn);
+    }
+    if (unlocked.hazardSensor) {
+      hazardBtn = makeSensorBtn('hazard', 'Hazard Sensor');
+      toolbar.appendChild(hazardBtn);
+    }
     if (unlocked.recall) {
-      const recallBtn = document.createElement('button');
+      recallBtn = document.createElement('button');
       recallBtn.className = 'chip-btn';
-      recallBtn.textContent = 'Recall to Surface';
+      //recallBtn.textContent = 'Recall to Surface (' + Math.ceil(miner.row * RECALL_FUEL_PER_ROW) +' Fuel)';
+      //if (miner.row <= 0 || fuel < (miner.row*RECALL_FUEL_PER_ROW)) recallBtn.disabled = true;
       recallBtn.addEventListener('click', useRecall);
       toolbar.appendChild(recallBtn);
     }
@@ -450,10 +471,14 @@ function initMining(container) {
     const noPower = power <= 0;
     b.className = 'chip-btn' + (sensors[key] ? ' active' : '');
     b.textContent = label + (sensors[key] ? ' (on)' : ' (off)');
-    b.disabled = noPower && !sensors[key]; // can't switch on with no power, but can still switch off
+    b.disabled = noPower && !sensors[key];
     b.addEventListener('click', () => {
       if (noPower && !sensors[key]) return;
       sensors[key] = !sensors[key];
+      if (sensors[key]) {
+        power = Math.max(0, power - SENSOR_POWER_DRAIN);
+        checkSensorPower();
+      }
       render();
     });
     return b;
@@ -474,8 +499,17 @@ function initMining(container) {
     hudCargoFill.style.width = Math.max(0, (cargoUsed / cargoCapacity()) * 100) + '%';
     hudFuelLabel.textContent = `${Math.max(0, Math.round(fuel))}/${fuelCapacity()}`;
     hudPowerLabel.textContent = `${Math.max(0, Math.round(power))}/${powerCapacity()}`;
-    hudCargoLabel.textContent = `${cargoUsed}/${cargoCapacity()}`;
-    depthLabel.textContent = `Depth ${miner.row}  \u2022  Drill Tier ${drillTier()}  \u2022  Walk back to Depth 0 to sell & return`;
+    hudCargoLabel.textContent = `${Math.round(100*cargoUsed/cargoCapacity())}%`;
+    depthLabel.textContent = `Depth: ${miner.row}  |  Drill Tier: ${drillTier()}  |  Return to surface to sell & upgrade`;
+
+    if (unlocked.recall) {
+      recallBtn.textContent = 'Recall to Surface (' + Math.ceil(miner.row * RECALL_FUEL_PER_ROW) +' Fuel)';
+      if (miner.row <= 0 || fuel < (miner.row*RECALL_FUEL_PER_ROW)) {
+        recallBtn.disabled = true;
+      } else {
+        recallBtn.disabled = false;
+      }
+    }
   }
 
   function attemptMove(dx, dy) {
@@ -484,6 +518,12 @@ function initMining(container) {
     const nc = miner.col + dx;
     if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= MAX_DEPTH) return;
     if (fuel <= 0) return;
+
+    const cameFromBelow = miner.row > 0 && nr === 0;
+    if (cameFromBelow) {
+      returnToSurface(false);
+      return;
+    }
 
     const tile = world[nr][nc];
     if (tile.hardness > 0) {
@@ -500,19 +540,6 @@ function initMining(container) {
       digTile(tile);
     }
 
-    const cameFromBelow = miner.row > 0 && nr === 0;
-
-    fuel -= 1;
-    if (sensors.treasure) power = Math.max(0, power - SENSOR_POWER_DRAIN);
-    if (sensors.hazard) power = Math.max(0, power - SENSOR_POWER_DRAIN);
-    let sensorsAutoDisabled = false;
-    if (power <= 0 && (sensors.treasure || sensors.hazard)) {
-      sensors.treasure = false;
-      sensors.hazard = false;
-      sensorsAutoDisabled = true;
-      showToast('Power depleted - sensors switched off.');
-    }
-
     miner.row = nr;
     miner.col = nc;
     if (miner.row > deepestRow) {
@@ -523,20 +550,31 @@ function initMining(container) {
 
     tryPickup(tile);
 
+    fuel -= 1;
     if (fuel <= 0) {
       strandAndReturn();
       return;
     }
-    if (cameFromBelow) {
-      returnToSurface(false);
-      return;
-    }
-    if (sensorsAutoDisabled) {
-      render(); // rebuild the toolbar so the sensor buttons reflect the off state
-      return;
-    }
+
+    if (sensors.treasure) power = Math.max(0, power - SENSOR_POWER_DRAIN);
+    if (sensors.hazard) power = Math.max(0, power - SENSOR_POWER_DRAIN);
+    checkSensorPower();
+
     updateHud();
     draw();
+  }
+
+  function checkSensorPower() {
+    if (power <= 0) {
+      if (sensors.treasure || sensors.hazard) {
+        showToast('Power depleted - sensors switched off.');
+      }
+      sensors.treasure = false;
+      sensors.hazard = false;
+      if (unlocked.treasure) treasureBtn.disabled = true;
+      if (unlocked.hazard) hazardBtn.disabled = true;
+      render(); // rebuild the toolbar so the sensor buttons reflect the off state
+    }
   }
 
   function digTile(tile) {
@@ -699,7 +737,7 @@ function initMining(container) {
 
 
 /* =========================================================
-   EMOJI PET
+   MOJI PET
    A tiny virtual pet. It tracks a handful of hidden numeric
    "conditions" (hunger, thirst, tiredness, boredom, health,
    temperature) that drift on their own over time. Rather than
@@ -780,8 +818,6 @@ function initEmojiPet(container) {
     tired: '🥱', sleeping: '😴', sick: '🤒', hot: '🥵', cold: '🥶', sad: '🙁',
   };
   const FACE_LABEL = { silly: 'being silly', hug: 'giving a hug' };
-
-  const PET_NAMES = ['Mochi', 'Biscuit', 'Pixel', 'Noodle', 'Waffle', 'Bubbles', 'Sprout', 'Peanut', 'Miso', 'Nugget'];
 
   /* =========================================================
      PET ACTIONS
@@ -872,7 +908,7 @@ function initEmojiPet(container) {
       disabledMessage: '{name} is already feeling great - no medicine needed!',
     },
     {
-      id: 'heatUp', label: 'Heat Up', icon: '🔥', awake: 'any',
+      id: 'heatUp', label: 'Warm Up', icon: '🔥', awake: 'any',
       effects: { temperature: 24 },
       message: 'You turn up the heat for {name}. 🔥',
     },
@@ -907,7 +943,7 @@ function initEmojiPet(container) {
   const rateOf = (stat) => (100 / PET_CONFIG.PACE_SECONDS) * PET_CONFIG.AWAKE_RATES[stat];
 
   // ---- state (fresh + randomized every time the game opens) ----
-  const petName = PET_NAMES[Math.floor(Math.random() * PET_NAMES.length)];
+  const petName = "Moji";
   let conditions = {
     hunger: rand(15, 65),
     thirst: rand(10, 55),
@@ -928,7 +964,6 @@ function initEmojiPet(container) {
   container.appendChild(wrap);
 
   wrap.innerHTML = `
-    <div class="pet-name">${petName}</div>
     <div class="pet-stage">
       <div class="pet-bubble hidden" id="petBubble"></div>
       <div class="pet-face" id="petFace">😐</div>
@@ -1185,7 +1220,7 @@ function initEmojiPet(container) {
 
 
 /* =========================================================
-   TUNNEL DASH
+   ROCKET RUSH
    Lane-runner: items fall from the top of a fixed-width lane
    grid while the player's token sits near the bottom and steps
    sideways between lanes. Collect good items for score and
@@ -1218,8 +1253,15 @@ function initTunnelDash(container) {
     PLAYER_MARGIN_BOTTOM: 46,    // how far the player sits above the bottom edge, px
 
     BASE_FALL_SPEED: 130,        // px/sec, at the very start of a run
-    MAX_FALL_SPEED: 430,         // px/sec cap
-    SPEED_RAMP_PER_SEC: 4.2,     // how many px/sec of extra fall speed is added per second survived
+    MAX_FALL_SPEED: 610,         // px/sec cap
+    SPEED_RAMP_PER_SEC: 4.0,     // how many px/sec of extra fall speed is added per second survived
+
+    MAX_FALL_SPEED_EASY: 370,
+    SPEED_RAMP_PER_SEC_EASY: 2.0,
+    MAX_FALL_SPEED_MEDIUM: 490,
+    SPEED_RAMP_PER_SEC_MEDIUM: 3.0,
+    MAX_FALL_SPEED_HARD: 610,
+    SPEED_RAMP_PER_SEC_HARD: 4.0,
 
     ITEM_SPAWN_BASE: 0.85,       // seconds between item spawns at the start
     ITEM_SPAWN_MIN: 0.32,        // fastest the item spawn interval can ramp down to
@@ -1234,14 +1276,17 @@ function initTunnelDash(container) {
 
     START_LIVES: 3,
     MAX_LIVES: 5,
+    MAX_LIVES_EASY: 5,
+    MAX_LIVES_MEDIUM: 3,
+    MAX_LIVES_HARD: 1,
 
-    SCORE_PER_SEC: 6,            // passive score for simply surviving/moving forward (this is the "distance" component)
+    SCORE_PER_SEC: 4,            // passive score for simply surviving/moving forward (this is the "distance" component)
 
     COLLISION_BAND_RATIO: 0.55,  // how tall the hit-test window around the player's row is, as a fraction of one cell - matches the item's visual size so hits/misses look fair
 
-    MOVE_COOLDOWN: 0.08,         // seconds between lane-changes normally (a tiny debounce, not really noticeable)
-    MOVE_COOLDOWN_FAST: 0.02,    // while "Quick Step" is active - lets you double-tap through two lanes almost instantly
-    MOVE_COOLDOWN_SLOW: 0.42,    // while "Slowed" is active - lane changes feel sluggish
+    MOVE_COOLDOWN: 0.1,         // seconds between lane-changes normally (a tiny debounce, not really noticeable)
+    MOVE_COOLDOWN_FAST: 0.0,    // while "Quick Step" is active - lets you double-tap through two lanes almost instantly
+    MOVE_COOLDOWN_SLOW: 0.5,    // while "Slowed" is active - lane changes feel sluggish
   };
 
   // Power-ups: multiple different types can be active at once;
@@ -1251,11 +1296,11 @@ function initTunnelDash(container) {
   // own timer starts (Quick Step vs Slowed can't both run at once).
   // `color` is used for this power-up's drain-meter fill.
   const TD_POWERUPS = {
-    doublePoints: { icon: '🍀', label: '2x Points', duration: 8, color: '#3ddc97' },
+    //doublePoints: { icon: '🍀', label: '2x Points', duration: 8, color: '#3ddc97' },
+    immune: { icon: '📀', label: 'Immune', duration: 6, color: '#ff6b6a' },
     speedBoost: { icon: '⚡', label: 'Quick Step', duration: 8, color: '#ffc93c', opposes: 'slowed' },
-    immune: { icon: '🛡️', label: 'Immune', duration: 6, color: '#ff6b6a' },
-    slowed: { icon: '❄️', label: 'Slowed', duration: 7, color: '#4fc3f7', opposes: 'speedBoost' },
-    reversed: { icon: '↔️', label: 'Reversed', duration: 7, color: '#ff9f4a' },
+    slowed: { icon: '🕸️', label: 'Slowed', duration: 7, color: '#4fc3f7', opposes: 'speedBoost' },
+    reversed: { icon: '🌫️', label: 'Reversed', duration: 7, color: '#ff9f4a' },
   };
 
   /* =========================================================
@@ -1273,18 +1318,19 @@ function initTunnelDash(container) {
                  instead, if the player is already at MAX_LIVES
      ========================================================= */
   const TD_ITEMS = [
-    { id: 'gem', icon: '💎', kind: 'good', weight: 28, effects: { score: 10 } },
-    { id: 'star', icon: '⭐', kind: 'good', weight: 12, effects: { score: 25 } },
-    { id: 'clover', icon: '🍀', kind: 'good', weight: 7, effects: { score: 5, powerup: 'doublePoints' } },
-    { id: 'bolt', icon: '⚡', kind: 'good', weight: 7, effects: { score: 5, powerup: 'speedBoost' } },
-    { id: 'shield', icon: '🛡️', kind: 'good', weight: 7, effects: { score: 5, powerup: 'immune' } },
-    { id: 'heart', icon: '❤️', kind: 'good', weight: 3, effects: { lives: 1 }, overflowScore: 50 },
-    { id: 'slime', icon: '🟢', kind: 'bad', weight: 16, effects: { score: -15 } },
-    { id: 'trash', icon: '🗑️', kind: 'bad', weight: 14, effects: { score: -10 } },
-    { id: 'snowflake', icon: '❄️', kind: 'bad', weight: 9, effects: { powerup: 'slowed' } },
-    { id: 'reverse', icon: '↔️', kind: 'bad', weight: 8, effects: { powerup: 'reversed' } },
-    { id: 'pit', icon: '🕳️', kind: 'hazard', weight: 9, effects: { lives: -1 } },
-    { id: 'bomb', icon: '💣', kind: 'hazard', weight: 5, effects: { lives: -1, score: -10 } },
+    //{ id: 'clover', icon: '🍀', kind: 'good', weight: 7, effects: { score: 5, powerup: 'doublePoints' } },
+    { id: 'star', icon: '⭐', kind: 'good', weight: 12, effects: { score: 7 } },
+    { id: 'superstar', icon: '🌟', kind: 'good', weight: 6, effects: { score: 14 } },
+    { id: 'megastar', icon: '🎇', kind: 'good', weight: 2, effects: { score: 21 } },
+    { id: 'heart', icon: '💛', kind: 'good', weight: 3, effects: { lives: 1 }, overflowScore: 16 },
+    { id: 'shield', icon: '📀', kind: 'good', weight: 6, effects: { score: 5, powerup: 'immune' } },
+    { id: 'bolt', icon: '⚡', kind: 'good', weight: 7, effects: { score: 3, powerup: 'speedBoost' } },
+    { id: 'cyclone', icon: '🌪️', kind: 'bad', weight: 14, effects: { score: -16 } },
+    { id: 'snowflake', icon: '🕸️', kind: 'bad', weight: 9, effects: { powerup: 'slowed' } },
+    { id: 'reverse', icon: '🌫️', kind: 'bad', weight: 8, effects: { powerup: 'reversed' } },
+    { id: 'blackheart', icon: '🖤', kind: 'hazard', weight: 9, effects: { lives: -1, score: -12 } },
+    { id: 'bomb', icon: '💣', kind: 'hazard', weight: 0, effects: { lives: -1, score: -7 } }, //only in 2-player, as a result of dice
+    { id: 'dice', icon: '🎲', kind: 'attack', weight: 0, effects: { score: 7, powerup: 'randomevent' } }, //only in 2-player; results in any bad or hazard item thrown into opponent's lane, or rarely a starfield for both
   ];
 
   // Attack items: only added to the spawn pool in 2-player mode.
@@ -1610,7 +1656,7 @@ function initTunnelDash(container) {
   }
 
   function renderHud(board) {
-    board.livesEl.textContent = '❤️'.repeat(board.lives) + '🖤'.repeat(TD_CONFIG.MAX_LIVES - board.lives);
+    board.livesEl.textContent = '💛'.repeat(board.lives) + '🖤'.repeat(TD_CONFIG.MAX_LIVES - board.lives);
     board.scoreEl.textContent = `Score: ${Math.floor(board.score)}`;
     const active = Object.keys(TD_POWERUPS).filter(id => hasPowerup(board, id));
     board.powerupsEl.innerHTML = active.map(id => {
@@ -1650,7 +1696,7 @@ function initTunnelDash(container) {
     board.gates.forEach(g => {
       for (let lane = 0; lane < TD_CONFIG.LANES; lane++) {
         if (g.blocked[lane]) {
-          ctx.fillStyle = 'rgba(255, 107, 106, 0.85)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
           ctx.fillRect(lane * cell + 2, g.y - cell * 0.4, cell - 4, cell * 0.8);
           ctx.strokeStyle = 'rgba(23,21,51,0.5)';
           ctx.strokeRect(lane * cell + 2, g.y - cell * 0.4, cell - 4, cell * 0.8);
@@ -1666,17 +1712,17 @@ function initTunnelDash(container) {
     if (hasPowerup(board, 'immune')) {
       const pulse = 1.35 + 0.15 * Math.sin(board.time * 6);
       ctx.save();
-      ctx.shadowColor = 'rgba(255, 70, 80, 0.9)';
+      ctx.shadowColor = 'rgba(255, 215, 0, 0.9)';
       ctx.shadowBlur = cell * 0.5;
       ctx.beginPath();
       ctx.arc(px, playerY, size * pulse, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 70, 80, 0.30)';
+      ctx.fillStyle = 'rgba(255, 215, 0, 0.30)';
       ctx.fill();
       ctx.restore();
     }
 
     // canvas fillStyle can't read CSS custom properties, so these are hard-coded to match --sky / --coral
-    ctx.fillStyle = board.colorClass === 'p2' ? '#ff6b6a' : '#4fc3f7';
+    ctx.fillStyle = board.colorClass === 'p2' ? '#ff9f4a' : '#ffc93c';
     ctx.beginPath();
     ctx.moveTo(px, playerY - size);
     ctx.lineTo(px - size, playerY + size);
@@ -1787,7 +1833,7 @@ function initTunnelDash(container) {
 
 
 /* =========================================================
-   CAB RUSH
+   TAXI SIMULATOR
    A horizontal-lane taxi game. Lanes stack top-to-bottom like
    highway lanes; up/down changes lane, left/right nudges your
    target speed. The world is simulated with real "world
@@ -1826,11 +1872,11 @@ function initCabRush(container) {
     // SPEED_TO_UNITS_PER_SEC to make the whole game feel faster
     // or slower without touching any other logic.
     PX_PER_UNIT: 2.15,
-    SPEED_TO_UNITS_PER_SEC: 0.5,
+    SPEED_TO_UNITS_PER_SEC: 1.2,
 
     SPEED_STEP: 5,             // km/h nudged per left/right press
     MIN_SPEED: 0,
-    MAX_SPEED: 140,
+    MAX_SPEED: 200,
     TAXI_ACCEL: 24,            // km/h per second toward target speed
     TAXI_DECEL: 38,
     LANE_EASE_MS: 170,         // visual-only smoothing for lane changes (taxi and traffic both)
@@ -1872,8 +1918,8 @@ function initCabRush(container) {
 
     INTERSECTION_MIN_GAP: 550,
     INTERSECTION_MAX_GAP: 1050,
-    LIGHT_GREEN_S: 5,
-    LIGHT_YELLOW_S: 1.4,
+    LIGHT_GREEN_S: 8.5,
+    LIGHT_YELLOW_S: 2.5,
     LIGHT_RED_S: 4,
     LIGHT_STOP_DIST: 170,   // how far ahead of a red light traffic starts braking to stop at the line
 
@@ -1881,7 +1927,7 @@ function initCabRush(container) {
     SPEEDING_TRIGGER_MAX_OVER: 20,  // ...and limit+20, re-rolled after every resolved pursuit
     SPEEDING_FORCED_FINE_OVER: 15,  // caught >=15 over the limit always fines, even on your first stop
 
-    COP_MAX_SPEED: 155,
+    COP_MAX_SPEED: 200,
     COP_CHASE_BONUS: 20,     // km/h a chasing cop targets above the taxi's current speed when it's behind
     COP_SPAWN_BEHIND_DIST: 170,
     CATCH_DISTANCE: 16,
@@ -1912,11 +1958,16 @@ function initCabRush(container) {
   const CR_VEHICLE_TYPES = [
     { id: 'sedan', icon: '🚗', maxSpeed: 120, weight: 30 },
     { id: 'suv', icon: '🚙', maxSpeed: 112, weight: 20 },
-    { id: 'pickup', icon: '🛻', maxSpeed: 108, weight: 12 },
-    { id: 'van', icon: '🚐', maxSpeed: 96, weight: 12 },
+    { id: 'pickup', icon: '🚛', maxSpeed: 80, weight: 12 },
+    { id: 'van', icon: '🚐', maxSpeed: 96, weight: 16 },
     { id: 'truck', icon: '🚚', maxSpeed: 88, weight: 10 },
     { id: 'bus', icon: '🚌', maxSpeed: 82, weight: 8 },
     { id: 'motorcycle', icon: '🏍️', maxSpeed: 140, weight: 8 },
+    { id: 'tractor', icon: '🚜', maxSpeed: 40, weight: 5 },
+    { id: 'bicycle', icon: '🚴', maxSpeed: 20, weight: 8 },
+    { id: 'police', icon: '🚓', maxSpeed: 140, weight: 6 },
+    { id: 'firetruck', icon: '🚒', maxSpeed: 120, weight: 6 },
+    { id: 'ambulance', icon: '🚑', maxSpeed: 140, weight: 6 },
   ];
   const CR_VEHICLE_TOTAL_WEIGHT = CR_VEHICLE_TYPES.reduce((s, v) => s + v.weight, 0);
   const CR_COP_TYPE = { id: 'cop', icon: '🚓', maxSpeed: CR_CONFIG.COP_MAX_SPEED };
@@ -2163,7 +2214,7 @@ function initCabRush(container) {
 
   function keyDown(e) {
     const laneKeys = { ArrowUp: -1, ArrowDown: 1, KeyW: -1, KeyS: 1 };
-    const speedKeys = { ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1 };
+    const speedKeys = { ArrowLeft: 1, ArrowRight: -1, KeyA: 1, KeyD: -1 };
     if (e.code in laneKeys) {
       e.preventDefault();
       if (e.repeat) return; // discrete lane steps only
@@ -2654,31 +2705,72 @@ function initCabRush(container) {
    listener removal.
    ========================================================= */
 const FISH_SPECIES = [
-  { name: 'Sunfish',          emoji: '🐟', tier: 'easy',   minLen: 4,  maxLen: 8  },
-  { name: 'Bluegill',         emoji: '🐠', tier: 'easy',   minLen: 5,  maxLen: 10 },
-  { name: 'Largemouth Bass',  emoji: '🐟', tier: 'medium', minLen: 10, maxLen: 18 },
-  { name: 'Channel Catfish',  emoji: '🐡', tier: 'medium', minLen: 12, maxLen: 22 },
-  { name: 'Northern Pike',    emoji: '🦈', tier: 'hard',   minLen: 18, maxLen: 30 },
-  { name: 'Giant Sturgeon',   emoji: '🐋', tier: 'hard',   minLen: 24, maxLen: 40 },
+  { name: 'Clownfish',            emoji: '🐠', tier: 'simple', minLen: 2, maxLen: 4 },
+  { name: 'Crab',                 emoji: '🦀', tier: 'easy',   minLen: 4, maxLen: 12 },
+  { name: 'Triggerfish',          emoji: '🐟', tier: 'easy',   minLen: 5, maxLen: 16 },
+  { name: 'Puffer Fish',          emoji: '🐡', tier: 'easy',   minLen: 6, maxLen: 16 },
+  { name: 'Lobster',              emoji: '🦞', tier: 'medium', minLen: 6, maxLen: 25 },
+  { name: 'Angelfish',            emoji: '🐠', tier: 'medium', minLen: 8, maxLen: 19 },
+  { name: 'Lionfish',             emoji: '🐠', tier: 'medium', minLen: 10, maxLen: 15 },
+  { name: 'Marine Catfish',       emoji: '🐡', tier: 'medium', minLen: 10, maxLen: 18 },
+  { name: 'Octopus',              emoji: '🐙', tier: 'tricky', minLen: 14, maxLen: 38 },
+  { name: 'Grouper',              emoji: '🐡', tier: 'tricky', minLen: 14, maxLen: 40 },
+  { name: 'Striped Bass',         emoji: '🐡', tier: 'tricky', minLen: 20, maxLen: 35 },
+  { name: 'Sea Bass',             emoji: '🐟', tier: 'tricky', minLen: 36, maxLen: 60 },
+  { name: 'Sunfish',              emoji: '🐟', tier: 'tricky', minLen: 64, maxLen: 88 },
+  { name: 'Atlantic Sturgeon',    emoji: '🐋', tier: 'hard',   minLen: 36, maxLen: 168 },
+  { name: 'Bluefin Tuna',         emoji: '🐟', tier: 'hard',   minLen: 48, maxLen: 120 },
+  { name: 'Dolphin',              emoji: '🐬', tier: 'hard',   minLen: 70, maxLen: 106 },
+  { name: 'Tiger Shark',          emoji: '🦈', tier: 'extreme', minLen: 36, maxLen: 180 },
+  { name: 'White Sturgeon',       emoji: '🐋', tier: 'extreme', minLen: 48, maxLen: 240 },
+  { name: 'Great White Shark',    emoji: '🦈', tier: 'extreme', minLen: 60, maxLen: 260 },
+  { name: 'Giant Squid',          emoji: '🦑', tier: 'insane',  minLen: 396, maxLen: 516 },
+  { name: 'Whale',                emoji: '🐳', tier: 'insane',  minLen: 480, maxLen: 720 },
+  { name: 'Legendary Sea Dragon', emoji: '🐉', tier: 'legendary', minLen: 1000, maxLen: 1200 },
 ];
 
 const FISH_TIER_CONFIG = {
-  //             decoy bump   bump   pause between      hook-set   reel sweet-  tension   boost per   starting     progress    escape rate
-  //             count range  dur(ms) bumps range(ms)    window(ms) spot width  drift/sec  press       depth(ft)   rate(ft/s)  (ft/s, too little)
-  easy:   { decoyRange: [1, 2], bumpMs: 480, pauseRange: [450, 800], tugMs: 1100, sweetWidth: 0.42, drift: 0.09, boost: 0.065, depthRange: [26, 40], progressRate: 7.0, escapeRate: 2.5 },
-  medium: { decoyRange: [2, 3], bumpMs: 400, pauseRange: [320, 600], tugMs: 700,  sweetWidth: 0.28, drift: 0.14, boost: 0.055, depthRange: [40, 58], progressRate: 6.0, escapeRate: 3.2 },
-  hard:   { decoyRange: [3, 4], bumpMs: 320, pauseRange: [220, 420], tugMs: 460,  sweetWidth: 0.17, drift: 0.20, boost: 0.050, depthRange: [56, 80], progressRate: 5.2, escapeRate: 4.0 },
+  //             decoy bump         bump        pause between            hook-set    reel sweet-       tension      boost per     starting                  progress           escape rate
+  //             count range        dur(ms)      bumps range(ms)          window(ms)  spot width        drift/sec    press         depth(ft)                 rate(ft/s)         (ft/s, too little)
+  simple:    { decoyRange: [1, 2], bumpMs: 480, pauseRange: [500, 700],  tugMs: 750, sweetWidth: 0.35, drift: 0.23, boost: 0.044, depthRange: [10, 24],     progressRate: 1.0, escapeRate: 1,  reel: 2 },
+  easy:      { decoyRange: [1, 3], bumpMs: 410, pauseRange: [450, 750],  tugMs: 600, sweetWidth: 0.27, drift: 0.24, boost: 0.042, depthRange: [18, 60],     progressRate: 1.0, escapeRate: 5,  reel: 3 },
+  medium:    { decoyRange: [2, 3], bumpMs: 350, pauseRange: [400, 800],  tugMs: 500, sweetWidth: 0.21, drift: 0.25, boost: 0.040, depthRange: [50, 200],    progressRate: 1.0, escapeRate: 10, reel: 4 },
+  tricky:    { decoyRange: [3, 5], bumpMs: 300, pauseRange: [350, 850],  tugMs: 450, sweetWidth: 0.15, drift: 0.26, boost: 0.038, depthRange: [150, 750],   progressRate: 1.0, escapeRate: 17, reel: 5 },
+  hard:      { decoyRange: [3, 5], bumpMs: 260, pauseRange: [300, 900],  tugMs: 400, sweetWidth: 0.11, drift: 0.27, boost: 0.037, depthRange: [300, 1000],  progressRate: 1.0, escapeRate: 24, reel: 5 },
+  extreme:   { decoyRange: [3, 6], bumpMs: 230, pauseRange: [250, 1000], tugMs: 375, sweetWidth: 0.07, drift: 0.28, boost: 0.036, depthRange: [500, 1500],  progressRate: 1.0, escapeRate: 30, reel: 5 },
+  insane:    { decoyRange: [4, 7], bumpMs: 210, pauseRange: [200, 1500], tugMs: 350, sweetWidth: 0.05, drift: 0.29, boost: 0.036, depthRange: [750, 2000],  progressRate: 1.0, escapeRate: 34, reel: 5 },
+  legendary: { decoyRange: [5, 9], bumpMs: 200, pauseRange: [150, 2000], tugMs: 325, sweetWidth: 0.03, drift: 0.30, boost: 0.036, depthRange: [1000, 3000], progressRate: 1.0, escapeRate: 35, reel: 5 },
 };
+
+const KID_MOD = 0.1;
+let current_mod = KID_MOD;
 
 // Persists for as long as the page stays open (a "session"), even if the
 // player backs out to the hub and reopens the game - this lives outside
 // initFishing's own closure on purpose, unlike the rest of its state.
 let fishBestCatch = null; // { name, length }
 
+// Per-species catch records, keyed by species name:
+//   { 'Clownfish': { count: 3, longest: 3.4 }, ... }
+// Species with no entry have never been caught and are hidden from the log.
+// Like fishBestCatch, this lives outside initFishing so it survives leaving and reopening the game.
+let fishLog = {};
+
+
+async function toggleMod(b) {
+  const choice = await showMessageBox("⚠️ WARNING ⚠️\n\nThis will reset your progress (log book, catches, records, ...).\nAre you sure you want to do this?", ['Yes', 'No']);
+  if (choice === 0) {
+    fishBestCatch = null;
+    fishLog = {};
+    current_mod = current_mod === 0 ? KID_MOD : 0;
+    b.classList.toggle('active', current_mod === 0);
+  }
+}
+
+
 function initFishing(container) {
   container.innerHTML = `
     <div class="fish-wrap">
-      <div class="fish-record" id="fg-record"></div>
       <div class="game-panel">
         <div class="fish-status" id="fg-status">Ready to cast your line!</div>
         <div class="fish-meter" id="fg-bite-section">
@@ -2695,6 +2787,7 @@ function initFishing(container) {
               <div class="fish-tension-needle" id="fg-tension-needle"></div>
             </div>
           </div>
+          <div class="fish-meter-label">Depth</div>
           <div class="fish-depth-row">
             <div class="fish-depth-track">
               <div class="fish-depth-fill" id="fg-depth-fill"></div>
@@ -2703,12 +2796,16 @@ function initFishing(container) {
           </div>
         </div>
         <div class="fish-hint" id="fg-hint"></div>
-        <button class="primary-btn" id="fg-cast-btn">🎣 Cast Line</button>
+        <div class="fish-action-row" id="fg-action-row">
+          <button class="chip-btn" id="fg-challenge-btn">Challenge Mode</button>
+          <button class="primary-btn" id="fg-cast-btn">🎣 Cast Line</button>
+          <button class="chip-btn" id="fg-log-btn" type="button">📖 Log Book</button>
+        </div>
       </div>
     </div>
   `;
 
-  const recordEl = container.querySelector('#fg-record');
+  //const recordEl = container.querySelector('#fg-record');
   const statusEl = container.querySelector('#fg-status');
   const hintEl = container.querySelector('#fg-hint');
   const biteSection = container.querySelector('#fg-bite-section');
@@ -2721,6 +2818,9 @@ function initFishing(container) {
   const depthFill = container.querySelector('#fg-depth-fill');
   const depthLabel = container.querySelector('#fg-depth-label');
   const castBtn = container.querySelector('#fg-cast-btn');
+  const actionRow = container.querySelector('#fg-action-row');
+  const logBtn = container.querySelector('#fg-log-btn');
+  const challengeBtn = container.querySelector('#fg-challenge-btn');
 
   // ---- small local helpers (scoped here, not shared globally) ----
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
@@ -2729,8 +2829,9 @@ function initFishing(container) {
   function pick(arr) { return arr[randInt(0, arr.length - 1)]; }
   function round1(v) { return Math.round(v * 10) / 10; }
   function tensionGradient(sMin, sMax) {
-    const a = (sMin * 100).toFixed(1), b = (sMax * 100).toFixed(1);
-    return `linear-gradient(90deg, var(--coral-dark) 0%, var(--coral) ${a}%, var(--mint) ${a}%, var(--mint) ${b}%, var(--coral) ${b}%, var(--coral-dark) 100%)`;
+    const a = (sMin * 100).toFixed(1); //, b = (sMax * 100).toFixed(1);
+    //return `linear-gradient(90deg, var(--coral-dark) 0%, var(--coral-dark) 10%, var(--tangerine) ${a}%, var(--mint) ${a}%, var(--mint) ${b}%, var(--coral) ${b}%, var(--coral-dark) 90%, var(--coral-dark) 100%)`;
+    return `linear-gradient(90deg, var(--coral-dark) 0%, var(--coral-dark) 20%, var(--sun) ${a}%, var(--mint) ${a}%, var(--coral-dark) 80%, var(--coral-dark) 100%)`;
   }
 
   // ---- state ----
@@ -2748,12 +2849,100 @@ function initFishing(container) {
       steps.push({ type: 'bump', ms: cfg.bumpMs });
       steps.push({ type: 'idle', ms: randRange(cfg.pauseRange) });
     }
-    steps.push({ type: 'tug', ms: cfg.tugMs });
+    steps.push({ type: 'tug', ms: cfg.tugMs+(current_mod*1000) });
     stepIndex = 0;
     stepElapsed = 0;
     falseStarts = 0;
     currentFish = fish;
     phase = 'watching';
+  }
+
+  function showLogBook() {
+    const overlay = document.createElement('div');
+    overlay.className = 'msgbox-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+
+    const box = document.createElement('div');
+    box.className = 'msgbox-box logbook-box';
+
+    const title = document.createElement('div');
+    title.className = 'logbook-title';
+    title.textContent = '📖 Fishing Log Book';
+    box.appendChild(title);
+
+    //<div class="fish-record" id="fg-record"></div>
+    const fishrecord = document.createElement('div');
+    fishrecord.className = 'fish-record';
+    fishrecord.innerHTML = fishBestCatch
+      ? `🏆 Biggest Catch: <strong>${fishBestCatch.length}in ${fishBestCatch.name}</strong>`
+      : ``;
+    box.appendChild(fishrecord);
+
+    // Only species that have been caught at least once
+    const caught = FISH_SPECIES.filter(f => fishLog[f.name] && fishLog[f.name].count > 0);
+
+    if (caught.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'logbook-empty';
+      empty.textContent = 'No fish logged yet — go catch something!';
+      box.appendChild(empty);
+    } else {
+      const logbox = document.createElement('div');
+      const header = document.createElement('div');
+      header.className = 'logbook-list';
+      const headerRow = document.createElement('div');
+      headerRow.className = 'logbook-row logbook-head';
+      headerRow.innerHTML = '<span></span><span>Fish</span><span class="logbook-count">Caught</span><span class="logbook-longest">Longest</span>';
+      header.appendChild(headerRow);
+      logbox.appendChild(header);
+
+      const list = document.createElement('div');
+      list.className = 'logbook-list';
+
+      caught.forEach(f => {
+        const entry = fishLog[f.name];
+        const row = document.createElement('div');
+        row.className = 'logbook-row';
+        row.innerHTML =
+          `<span class="logbook-emoji">${f.emoji}</span>` +
+          `<span class="logbook-name">${f.name}</span>` +
+          `<span class="logbook-count">×${entry.count}</span>` +
+          `<span class="logbook-longest">${entry.longest}in</span>`;
+        list.appendChild(row);
+      });
+      logbox.appendChild(list);
+
+      box.appendChild(logbox);
+
+      const total = caught.reduce((sum, f) => sum + fishLog[f.name].count, 0);
+      const summary = document.createElement('div');
+      summary.className = 'logbook-empty';
+      summary.textContent = `${caught.length} of ${FISH_SPECIES.length} species · ${total} total catches`;
+      box.appendChild(summary);
+    }
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'msgbox-btn';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', close);
+    box.appendChild(closeBtn);
+
+    overlay.appendChild(box);
+    // Clicking the dimmed backdrop (outside the box) also closes
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    function onEsc(e) { if (e.key === 'Escape') close(); }
+    window.addEventListener('keydown', onEsc);
+
+    document.body.appendChild(overlay);
+    document.body.classList.add('msgbox-open');
+    closeBtn.focus();
+
+    function close() {
+      window.removeEventListener('keydown', onEsc);
+      document.body.classList.remove('msgbox-open');
+      overlay.remove();
+    }
   }
 
   function castLine() {
@@ -2774,7 +2963,7 @@ function initFishing(container) {
 
   function flashBiteTrack() {
     biteTrackEl.classList.add('flash');
-    setTimeout(() => biteTrackEl.classList.remove('flash'), 220);
+    setTimeout(() => biteTrackEl.classList.remove('flash'), 300);
   }
 
   function falseStart() {
@@ -2784,8 +2973,7 @@ function initFishing(container) {
       endMiss('spooked');
     } else {
       showToast('Too early! Easy does it...');
-      // Small penalty: the fish gets warier, so the current wait
-      // runs a little longer before the pattern continues.
+      // Small penalty: the fish gets warier, so the current wait runs a little longer before the pattern continues.
       steps[stepIndex].ms += 400;
     }
   }
@@ -2810,7 +2998,10 @@ function initFishing(container) {
     const len = round1((randRange([fish.minLen, fish.maxLen]) + randRange([fish.minLen, fish.maxLen])) / 2);
     const isRecord = !fishBestCatch || len > fishBestCatch.length;
     if (isRecord) fishBestCatch = { name: fish.name, length: len };
-    const msg = `🎉 You landed a ${len}in ${fish.name}!${isRecord ? ' 🏆 New session record!' : ''}`;
+    const logEntry = fishLog[fish.name] || (fishLog[fish.name] = { count: 0, longest: 0 });
+    logEntry.count++;
+    if (len > logEntry.longest) logEntry.longest = len;
+    const msg = `${fish.emoji}\nYou landed a ${len}in ${fish.name}!${isRecord ? '\n\n🏆 New session record!' : ''}`;
     showMessageBox(msg, ['OK']);
   }
 
@@ -2838,8 +3029,8 @@ function initFishing(container) {
       }
     } else if (phase === 'reeling') {
       const cfg = FISH_TIER_CONFIG[currentFish.tier];
-      tension = clamp(tension + cfg.boost, 0, 1);
-      depth = Math.max(0, depth - cfg.reel);
+      tension = clamp(tension + cfg.boost + (current_mod/10), 0, 1);
+      depth = Math.max(0, depth - cfg.reel - (current_mod*30));
       if (depth <= 0) { endCatch(); return; }
     }
   }
@@ -2859,30 +3050,27 @@ function initFishing(container) {
       }
     } else if (phase === 'reeling') {
       const cfg = FISH_TIER_CONFIG[currentFish.tier];
-      tension = clamp(tension - cfg.drift * dt, 0, 1);
+      tension = clamp(tension - (cfg.drift-current_mod) * dt, 0, 1);
       if (tension <= 0.1) { endMiss('slack'); return; }
       if (tension >= 0.9) { endMiss('snap'); return; }
-      if (tension >= sweetMin && tension <= sweetMax) {
-        depth = Math.min(startDepth+20, depth + cfg.progressRate * dt);
-      } else if (tension < sweetMin) {
+      //if (tension >= sweetMin && tension <= sweetMax) {
+      //  depth = Math.min(startDepth+20, depth + cfg.progressRate * dt);
+      //} else
+      if (tension < sweetMin) {
         depth = Math.min(startDepth+20, depth + cfg.escapeRate * dt);
       }
     }
   }
 
   function render() {
-    recordEl.innerHTML = fishBestCatch
-      ? `🏆 Biggest Catch: <strong>${fishBestCatch.length}in ${fishBestCatch.name}</strong>`
-      : `🏆 Biggest Catch: none yet — go cast a line!`;
-
     if (phase === 'idle') {
       statusEl.textContent = 'Ready to cast your line!';
       hintEl.textContent = 'Watch the meter, then smash SPACE the instant you see a big bite.';
       biteSection.style.display = 'none';
       reelSection.style.display = 'none';
-      castBtn.style.display = 'inline-block';
+      actionRow.style.display = 'flex';
     } else if (phase === 'watching') {
-      castBtn.style.display = 'none';
+      actionRow.style.display = 'none';
       reelSection.style.display = 'none';
       biteSection.style.display = 'block';
       const step = steps[stepIndex];
@@ -2898,12 +3086,12 @@ function initFishing(container) {
       biteDim.style.width = `${(1 - intensity) * 100}%`;
       biteNeedle.style.left = `${intensity * 100}%`;
     } else if (phase === 'reeling') {
-      castBtn.style.display = 'none';
+      actionRow.style.display = 'none';
       biteSection.style.display = 'block';
       biteDim.style.width = '0%';
       biteNeedle.style.left = '100%';
       reelSection.style.display = 'flex';
-      statusEl.textContent = `${currentFish.emoji} Fish ON! (${currentFish.tier} fight)`;
+      statusEl.textContent = `${currentFish.emoji} Fish ON!`; // (${currentFish.tier} fight)`;
       hintEl.textContent = 'Tap SPACE to reel — keep the needle in the green zone!';
       tensionNeedle.style.left = `${tension * 100}%`;
       const progressPct = startDepth > 0 ? (1 - depth / startDepth) * 100 : 100;
@@ -2922,6 +3110,8 @@ function initFishing(container) {
   }
 
   castBtn.addEventListener('click', castLine);
+  logBtn.addEventListener('click', showLogBook);
+  challengeBtn.addEventListener('click', () => toggleMod(challengeBtn));
   window.addEventListener('keydown', onKeydown);
   rafId = requestAnimationFrame(loop);
   render();
@@ -2985,20 +3175,35 @@ const FARM_PRODUCERS = [
   // product:           what actually gets harvested & sold - its OWN id/name/emoji/value,
   //                     since it's often different from the producer itself
   //                     (a Chicken Coop produces Eggs, a Dairy Cow produces Milk, etc.)
-  { id: 'carrot',     name: 'Carrot Patch',     emoji: '🥕', cost: 0,    incubationSeconds: 4,  sproutEmoji: '🌱', growSeconds: 8,  product: { id: 'carrot',     name: 'Carrot',     emoji: '🥕', value: 2 } },
-  { id: 'lettuce',    name: 'Lettuce Patch',    emoji: '🥬', cost: 40,   incubationSeconds: 5,  sproutEmoji: '🌱', growSeconds: 10, product: { id: 'lettuce',    name: 'Lettuce',    emoji: '🥬', value: 3 } },
-  { id: 'chicken',    name: 'Chicken Coop',     emoji: '🐔', cost: 120,  incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 14, product: { id: 'egg',        name: 'Egg',        emoji: '🥚', value: 5 } },
-  { id: 'tomato',     name: 'Tomato Vine',      emoji: '🍅', cost: 180,  incubationSeconds: 6,  sproutEmoji: '🌱', growSeconds: 13, product: { id: 'tomato',     name: 'Tomato',     emoji: '🍅', value: 6 } },
-  { id: 'corn',       name: 'Corn Field',       emoji: '🌽', cost: 260,  incubationSeconds: 7,  sproutEmoji: '🌱', growSeconds: 16, product: { id: 'corn',       name: 'Corn',       emoji: '🌽', value: 8 } },
-  { id: 'cow',        name: 'Dairy Cow',        emoji: '🐄', cost: 420,  incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 20, product: { id: 'milk',       name: 'Milk',       emoji: '🥛', value: 12 } },
-  { id: 'strawberry', name: 'Strawberry Patch', emoji: '🍓', cost: 600,  incubationSeconds: 8,  sproutEmoji: '🌱', growSeconds: 22, product: { id: 'strawberry', name: 'Strawberry', emoji: '🍓', value: 16 } },
-  { id: 'pumpkin',    name: 'Pumpkin Patch',    emoji: '🎃', cost: 850,  incubationSeconds: 10, sproutEmoji: '🌱', growSeconds: 26, product: { id: 'pumpkin',    name: 'Pumpkin',    emoji: '🎃', value: 22 } },
-  { id: 'bee',        name: 'Beehive',          emoji: '🐝', cost: 1300, incubationSeconds: 5,  sproutEmoji: '📦', growSeconds: 30, product: { id: 'honey',      name: 'Honey',      emoji: '🍯', value: 32 } },
-  { id: 'grape',      name: 'Grape Vine',       emoji: '🍇', cost: 1800, incubationSeconds: 12, sproutEmoji: '🌱', growSeconds: 34, product: { id: 'grapes',     name: 'Grapes',     emoji: '🍇', value: 42 } },
-  { id: 'watermelon', name: 'Watermelon Patch', emoji: '🍉', cost: 2600, incubationSeconds: 14, sproutEmoji: '🌱', growSeconds: 40, product: { id: 'watermelon', name: 'Watermelon', emoji: '🍉', value: 60 } },
+  { id: 'onion',      name: 'Onion Field',      emoji: '🧅', cost: 5,    incubationSeconds: 8,  sproutEmoji: '🌱', growSeconds: 9, product: { id: 'onion',      name: 'Onion',      emoji: '🧅', value: 2 } },
+  { id: 'potato',     name: 'Potato Field',     emoji: '🥔', cost: 5,    incubationSeconds: 10, sproutEmoji: '🌱', growSeconds: 8, product: { id: 'potato',     name: 'Potato',     emoji: '🥔', value: 1 } },
+  { id: 'carrot',     name: 'Carrot Patch',     emoji: '🥕', cost: 15,   incubationSeconds: 4,  sproutEmoji: '🌱', growSeconds: 8,  product: { id: 'carrot',     name: 'Carrot',     emoji: '🥕', value: 3 } },
+  { id: 'lettuce',    name: 'Lettuce Patch',    emoji: '🥬', cost: 35,   incubationSeconds: 5,  sproutEmoji: '🌱', growSeconds: 10, product: { id: 'lettuce',    name: 'Lettuce',    emoji: '🥬', value: 4 } },
+  { id: 'tomato',     name: 'Tomato Vine',      emoji: '🍅', cost: 70,   incubationSeconds: 6,  sproutEmoji: '🌱', growSeconds: 13, product: { id: 'tomato',     name: 'Tomato',     emoji: '🍅', value: 6 } },
+  { id: 'cucumber',   name: 'Cucumber Vine',    emoji: '🥒', cost: 110,  incubationSeconds: 7,  sproutEmoji: '🌱', growSeconds: 12, product: { id: 'cucumber',   name: 'Cucumber',   emoji: '🥒', value: 5 } },
+  { id: 'pepper',     name: 'Pepper Patch',     emoji: '🌶️', cost: 165,  incubationSeconds: 9,  sproutEmoji: '🌱', growSeconds: 14, product: { id: 'pepper',     name: 'Pepper',     emoji: '🌶️', value: 7 } },
+  { id: 'corn',       name: 'Corn Field',       emoji: '🌽', cost: 245,  incubationSeconds: 20, sproutEmoji: '🌱', growSeconds: 16, product: { id: 'corn',       name: 'Corn',       emoji: '🌽', value: 9 } },
+  { id: 'broccoli',   name: 'Broccoli Patch',   emoji: '🥦', cost: 350,  incubationSeconds: 14, sproutEmoji: '🌱', growSeconds: 13, product: { id: 'broccoli',   name: 'Broccoli',   emoji: '🥦', value: 7 } },
+  { id: 'eggplant',   name: 'Eggplant Patch',   emoji: '🍆', cost: 375,  incubationSeconds: 18, sproutEmoji: '🌱', growSeconds: 13, product: { id: 'eggplant',   name: 'Eggplant',   emoji: '🍆', value: 7 } },
+  { id: 'chicken',    name: 'Chicken Coop',     emoji: '🐓', cost: 380,  incubationSeconds: 26, sproutEmoji: '🐤', growSeconds: 11, product: { id: 'egg',        name: 'Egg',        emoji: '🥚', value: 6 } },
+  { id: 'pumpkin',    name: 'Pumpkin Patch',    emoji: '🎃', cost: 430,  incubationSeconds: 16, sproutEmoji: '🌱', growSeconds: 30, product: { id: 'pumpkin',    name: 'Pumpkin',    emoji: '🎃', value: 18 } },
+  { id: 'watermelon', name: 'Watermelon Patch', emoji: '🍉', cost: 485,  incubationSeconds: 14, sproutEmoji: '🌱', growSeconds: 26, product: { id: 'watermelon', name: 'Watermelon', emoji: '🍉', value: 15 } },
+  { id: 'strawberry', name: 'Strawberry Patch', emoji: '🍓', cost: 500,  incubationSeconds: 8,  sproutEmoji: '🌱', growSeconds: 22, product: { id: 'strawberry', name: 'Strawberry', emoji: '🍓', value: 15 } },
+  { id: 'lemon',      name: 'Lemon Tree',       emoji: '🍋', cost: 515,  incubationSeconds: 32, sproutEmoji: '🌱', growSeconds: 24, product: { id: 'lemon',      name: 'Lemon',      emoji: '🍋', value: 16 } },
+  { id: 'apple',      name: 'Apple Tree',       emoji: '🍎', cost: 605,  incubationSeconds: 45, sproutEmoji: '🌱', growSeconds: 28, product: { id: 'apple',      name: 'Apple',      emoji: '🍎', value: 17 } },
+  { id: 'orange',     name: 'Orange Tree',      emoji: '🍊', cost: 620,  incubationSeconds: 40, sproutEmoji: '🌱', growSeconds: 26, product: { id: 'orange',     name: 'Orange',     emoji: '🍊', value: 17 } },
+  { id: 'pear',       name: 'Pear Tree',        emoji: '🍐', cost: 630,  incubationSeconds: 42, sproutEmoji: '🌱', growSeconds: 27, product: { id: 'pear',       name: 'Pear',       emoji: '🍐', value: 18 } },
+  { id: 'peach',      name: 'Peach Tree',       emoji: '🍑', cost: 645,  incubationSeconds: 38, sproutEmoji: '🌱', growSeconds: 25, product: { id: 'peach',      name: 'Peach',      emoji: '🍑', value: 17 } },
+  { id: 'sheep',      name: 'Sheep Flock',      emoji: '🐑', cost: 800,  incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 26, product: { id: 'wool',       name: 'Wool',       emoji: '☁️', value: 21 } },
+  { id: 'grape',      name: 'Grape Vine',       emoji: '🍇', cost: 825,  incubationSeconds: 36, sproutEmoji: '🌱', growSeconds: 22, product: { id: 'grapes',     name: 'Grapes',     emoji: '🍇', value: 19 } },
+  { id: 'cherry',     name: 'Cherry Tree',      emoji: '🍒', cost: 960,  incubationSeconds: 50, sproutEmoji: '🌱', growSeconds: 27, product: { id: 'cherries',   name: 'Cherries',   emoji: '🍒', value: 22 } },
+  { id: 'bee',        name: 'Beehive',          emoji: '🐝', cost: 1090, incubationSeconds: 15, sproutEmoji: '📦', growSeconds: 36, product: { id: 'honey',      name: 'Honey',      emoji: '🍯', value: 32 } },
+  { id: 'cow',        name: 'Dairy Cow',        emoji: '🐄', cost: 1700, incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 16, product: { id: 'milk',       name: 'Milk',       emoji: '🥛', value: 14 } },
+  { id: 'pig',        name: 'Pig Pen',          emoji: '🐖', cost: 2600, incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 40, product: { id: 'pork',       name: 'Pork',       emoji: '🍖', value: 38 } },
+  { id: 'beefcow',    name: 'Beef Cow',         emoji: '🐂', cost: 3999, incubationSeconds: 0,  sproutEmoji: '🌱', growSeconds: 45, product: { id: 'beef',       name: 'Beef',       emoji: '🥩', value: 45 } },
 ];
 
-const FARM_START_MONEY = 25;
+const FARM_START_MONEY = 10;
 const FARM_START_PLOTS = 3;
 const FARM_START_BARN_CAPACITY = 20;
 const FARM_PLOT_BASE_COST = 60;
@@ -3010,7 +3215,7 @@ const FARM_SCRAP_MULTIPLIER = 0.45;      // fraction of value paid by the barn's
 const FARM_MARKET_SLOTS = 3;
 const FARM_RESTOCK_MS = 1500;            // pause before a cleared market slot offers a new order
 const FARM_TICK_MS = 200;
-const FARM_DAY_MS = 60000;               // cosmetic day length, no mechanical effect
+//const FARM_DAY_MS = 60000;               // cosmetic day length, no mechanical effect
 
 function farmAllProducts() { return FARM_PRODUCERS.map(p => p.product); }
 function farmProducerById(id) { return FARM_PRODUCERS.find(p => p.id === id); }
@@ -3028,9 +3233,9 @@ function initFarm(container) {
   }
 
   // ---- state ----
-  let money, day, dayAccum, ownedProducers, plots, extraPlotsBought,
+  let money, ownedProducers, plots, extraPlotsBought,
       barnCapacity, barnUpgradesBought, barnStock, marketSlots, restockRemaining,
-      plotIdCounter;
+      plotIdCounter; //, day, dayAccum
 
   // stage: null (empty) | 'incubating' | 'growing' | 'blocked'
   // stageStart/stageEnd bound the current incubating/growing cycle (for the
@@ -3039,9 +3244,9 @@ function initFarm(container) {
 
   function resetFarmState() {
     money = FARM_START_MONEY;
-    day = 1;
-    dayAccum = 0;
-    ownedProducers = new Set(['carrot']);
+    //day = 1;
+    //dayAccum = 0;
+    ownedProducers = new Set([]); // new Set(['carrot']);
     plotIdCounter = 0;
     plots = [];
     for (let i = 0; i < FARM_START_PLOTS; i++) plots.push(makeEmptyPlot());
@@ -3102,8 +3307,8 @@ function initFarm(container) {
     const now = Date.now();
     let changed = false;
 
-    dayAccum += dtMs;
-    if (dayAccum >= FARM_DAY_MS) { dayAccum -= FARM_DAY_MS; day++; changed = true; }
+    //dayAccum += dtMs;
+    //if (dayAccum >= FARM_DAY_MS) { dayAccum -= FARM_DAY_MS; day++; changed = true; }
 
     plots.forEach(plot => {
       if (!plot.producerId) return;
@@ -3193,7 +3398,7 @@ function initFarm(container) {
 
   function upgradeBarn() {
     const cost = barnCost();
-    if (money < cost) { showToast('Not enough money to expand the barn!'); return; }
+    if (money < cost) { showToast('Not enough money to expand the storage!'); return; }
     money -= cost;
     barnUpgradesBought++;
     barnCapacity += FARM_BARN_UPGRADE_AMOUNT;
@@ -3215,14 +3420,14 @@ function initFarm(container) {
     const producer = farmProducerForProduct(productId);
     barnStock[productId] = have - qty;
     if (barnStock[productId] <= 0) delete barnStock[productId];
-    money += Math.round(qty * producer.product.value * FARM_SCRAP_MULTIPLIER);
+    money += Math.max(Math.round(qty * producer.product.value * FARM_SCRAP_MULTIPLIER), 1);
   }
 
   function fulfillOrder(slotIndex) {
     const order = marketSlots[slotIndex];
     if (!order) return;
     const canFulfill = order.requirements.every(r => (barnStock[r.productId] || 0) >= r.qty);
-    if (!canFulfill) { showToast('Missing ingredients for that order!'); return; }
+    if (!canFulfill) { showToast('Missing items for that order!'); return; }
     order.requirements.forEach(r => {
       barnStock[r.productId] -= r.qty;
       if (barnStock[r.productId] <= 0) delete barnStock[r.productId];
@@ -3340,7 +3545,7 @@ function initFarm(container) {
         <div class="fm-plot fm-plot-blocked">
           ${changeBtn}
           <div class="fm-plot-emoji">${producer.product.emoji}</div>
-          <div class="fm-plot-warning">Barn full!</div>
+          <div class="fm-plot-warning">Storage full!</div>
         </div>
       `;
     }
@@ -3390,23 +3595,37 @@ function initFarm(container) {
   // never called on a blind timer, which is what makes it click-safe.
   function render() {
     const stockEntries = Object.entries(barnStock);
+    // <div class="fm-day">Day ${day}</div> was just after money
     container.innerHTML = `
       <div class="fm-wrap">
         <div class="fm-topbar">
           <div class="fm-money">💰 $${money}</div>
-          <div class="fm-day">Day ${day}</div>
           <button class="chip-btn" data-action="reset-farm">🔄 New Farm</button>
         </div>
 
         <div class="game-panel fm-section">
-          <div class="fm-section-title">🛒 Market Orders</div>
+          <div class="fm-section-title">📜 Market Orders</div>
           <div class="fm-market-row">
             ${marketSlots.map((order, i) => order ? renderOrderCard(order, i) : `<div class="fm-order-card fm-order-empty">New order coming...</div>`).join('')}
           </div>
         </div>
 
         <div class="game-panel fm-section">
-          <div class="fm-section-title">🌾 Field</div>
+          <div class="fm-section-title">🚜 Storage</div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: -26px;">
+            <div class="fm-barn-track">
+              <div class="fm-barn-fill" style="width:${clamp(barnTotal() / barnCapacity, 0, 1) * 100}%"></div>
+            </div>
+            <span class="fm-barn-capacity">${barnTotal()}/${barnCapacity}</span>
+            <button style="max-height: 40px; width: 240px; flex-direction: row;" class="fm-plot fm-plot-buy" data-action="upgrade-barn">+ Expand Storage <span class="fm-plot-buy-cost">$${barnCost()}</span></button>
+          </div>
+          <div class="fm-barn-stock-row">
+            ${stockEntries.length ? stockEntries.map(([pid, count]) => renderStockItem(pid, count)).join('') : '<div class="fm-barn-empty">Nothing in storage yet.</div>'}
+          </div>
+        </div>
+
+        <div class="game-panel fm-section">
+          <div class="fm-section-title">🌾 Farm</div>
           <div class="fm-plot-grid">
             ${plots.map(renderPlotCard).join('')}
             <button class="fm-plot fm-plot-buy" data-action="buy-plot">+ New Plot<br><span class="fm-plot-buy-cost">$${plotCost()}</span></button>
@@ -3414,16 +3633,7 @@ function initFarm(container) {
         </div>
 
         <div class="game-panel fm-section">
-          <div class="fm-section-title">🧺 Barn <span class="fm-barn-capacity">${barnTotal()}/${barnCapacity}</span></div>
-          <div class="fm-barn-track"><div class="fm-barn-fill" style="width:${clamp(barnTotal() / barnCapacity, 0, 1) * 100}%"></div></div>
-          <div class="fm-barn-stock-row">
-            ${stockEntries.length ? stockEntries.map(([pid, count]) => renderStockItem(pid, count)).join('') : '<div class="fm-barn-empty">Nothing in storage yet.</div>'}
-          </div>
-          <button class="chip-btn" data-action="upgrade-barn">+ Expand Barn ($${barnCost()})</button>
-        </div>
-
-        <div class="game-panel fm-section">
-          <div class="fm-section-title">🏪 Shop</div>
+          <div class="fm-section-title">🛒 Shop</div>
           <div class="fm-shop-grid">
             ${FARM_PRODUCERS.filter(p => !ownedProducers.has(p.id)).map(renderShopItem).join('') || '<div class="fm-shop-empty">You\'ve unlocked everything!</div>'}
           </div>
@@ -3492,6 +3702,748 @@ function initFarm(container) {
   };
 }
 
+
+/* =========================================================
+   LAVA LEVEL SECTION TEMPLATES  <-- add your own sections here!
+   Each template is one entry in SECTION_TEMPLATES. `rows` is ASCII art,
+   one character per 32px tile, top line first (a function (ri, d) => [...]
+   may be used instead to randomize, ri(a,b) = random int, d = 0..1 progress).
+     #  solid ground
+     =  thin stone slab
+     I  slippery ice
+     C  crumbling tile (falls ~0.45s after you land, regrows ~4s later; each C is its own tile)
+     M  platform sliding left/right (+-2 tiles)
+     V  platform bobbing up/down (+-1 tile)
+     S  spring pad (put it on top of a '#' cell)
+     .  empty (lava below)
+     G  lava geyser: erupts ~5 tiles up from the lava in ITS COLUMN (use in a gap column, deadly while erupting)
+     F  fireball pivot: two fireballs orbit this cell (radius ~2 tiles, deadly) - put it above a gap or path
+     B  speed boost pickup (4s of 1.5x speed; resets if you fall, so it can be required for a jump)
+     P  rising/sinking pillar (looks like ground, grooved). The row you draw it on is its RAISED height; it sinks
+        below the lava (standing on it then = death). Leave its columns empty of ground, and give each pillar
+        a gap '.' between neighbours so they keep separate timing. Period ~5s, random phase, shared by both players.
+   Rules: column 0 must contain a '#' (that line is where it joins the previous section), and the last column should contain a '#' too (where the next one starts).
+   Gaps: Normal jumping > vertical = 2 (next platform on 3rd layer, like step up of 3)
+                        > flat = 6 | w boost = 8
+                        > step ups 1/2/3 = 5/5/4 | w boost = 8/7/6
+                        > step downs 1/2/3 = 6/6/7 | w boost = 9/9/10
+         Springs: rolling on > vertical = 4 (next platform on 5th layer)
+                             > flat = 6 | w boost = 9
+                             > step ups 1/2/3/4 = 5/5/5/5 | w boost = 9/9/8/8
+                             > step downs 1/2/3/4 = 6/6/7/7 | w boost = 10/10/11/11
+                : jumping on (hitting middle or edge) = +1 distance (does not change vertical)
+
+   Fields: diff: 'easy' | 'medium' | 'hard' | 'nightmare'  (which LEVEL_PLAN slots it fills)
+           weight (optional, default 1) - how often it is picked within its difficulty
+           gap (optional) [min,max] empty tiles before it, or a function (d) => [min,max]
+   ========================================================= */
+const SECTION_TEMPLATES = [
+  /* ---- EASY ---- [gaps: 2-3; tiles: #, =, B] */
+  { name: 'e- run basic',    diff: 'easy', weight: 4, gap: d => [2, d < 0.35 ? 3 : 4], rows: ri => ['#'.repeat(ri(3, 8))] },
+  { name: 'e- run easy',     diff: 'easy', weight: 4, gap: d => [2, 4], rows: ri => ['#'.repeat(ri(3, 4))] },
+  { name: 'e- breather',     diff: 'easy', rows: ri => ['#'.repeat(ri(7, 10))] },
+  { name: 'e- stones 1',     diff: 'easy', weight: 2, rows: ['###...===...###'] },
+  { name: 'e- stones 2',     diff: 'easy', weight: 1, rows: ['###..==..==..###'] },
+  { name: 'e- stairs up',    diff: 'easy', weight: 2, rows: ['......###.....',
+                                                             '...###........',
+                                                             '###........###'] },
+  { name: 'e- stairs down',  diff: 'easy', weight: 2, rows: ['###........###',
+                                                             '...###........',
+                                                             '......###.....'] },
+  { name: 'e- boost run',    diff: 'easy', rows: ['....B......',
+                                                  '###########'] },
+  /* ---- MEDIUM ---- [gaps: 3-4; tiles: #, =, B, (1 at a time ->) I, C, M, V, S, G, F, P] */
+  { name: 'm- run medium',   diff: 'medium', weight: 4, gap: d => [3, 4], rows: ri => ['#'.repeat(ri(2, 3))] },
+  { name: 'm- stones',       diff: 'medium', rows: ['###...==...==...###'] },
+  { name: 'm- long stones',  diff: 'medium', rows: ['##..==..==..==..==..##'] },
+  { name: 'm- boost chasm',  diff: 'medium', rows: ['.B............',
+                                                    '####......####'] },
+  { name: 'm- geyser gap',   diff: 'medium', rows: ['###.G.###'] },
+  { name: 'm- fireball run', diff: 'medium', rows: ['......F......',
+                                                    '#############'] },
+  { name: 'm- spring jump',  diff: 'medium', rows: ['...S..........',
+                                                    '####......####'] },
+  { name: 'm- crumble path', diff: 'medium', rows: ['###CCCCCCC###'] },
+  { name: 'm- crumble hops', diff: 'medium', rows: ['##.C.C.C.C.##'] },
+  { name: 'm- pillar steps', diff: 'medium', rows: ['###PP...PP###'] },
+  { name: 'm- pillar bridge', diff: 'medium', rows: ['###PPPPPPPP###'] },
+  { name: 'm- elevator',     diff: 'medium', rows: ['.......###',
+                                                    '###.VVV...'] },
+  { name: 'm- ferry',        diff: 'medium', rows: ['###.....MMM.....###'] },
+  { name: 'm- double ferry', diff: 'medium', rows: ['##..MMM.....MMM...##'] },
+  { name: 'm- ice rink',     diff: 'medium', rows: ['##IIIIIIII###'] },
+  { name: 'm- pillar lift',  diff: 'medium', rows: ['....PP####',
+                                                    '..........',
+                                                    '..........',
+                                                    '..........',
+                                                    '####......'] },
+  { name: 'm- choice',  diff: 'medium', rows: ['....==CCCC=CCCC...',
+                                               '..................',
+                                               '..................',
+                                               '..VV..............',
+                                               '##..##.G.###.G.###'] },
+  { name: 'm- choice 2',  diff: 'medium', rows: ['.===============.',
+                                                 '.................',
+                                                 '####G###G###G####'] },
+  { name: 'm- eli',  diff: 'medium', rows: ['#==.#...=#=....',
+                                            '...............',
+                                            '.=.............',
+                                            '......S........',
+                                            '.##..##.#.#..##'] },
+  { name: 'm- theo',  diff: 'medium', rows: ['##.=#=.#.#.#==..=.....',
+                                             '...............=.=....',
+                                             '........=...=..=.=....',
+                                             '...............=.=....',
+                                             '............##..#...##'] },
+  { name: 'm- good job',  diff: 'medium', rows: ['....==...==...==..===....====..==..===.....',
+                                                 '...=..=.=..=.=..=.=..=.....=..=..=.=..=....',
+                                                 '##.=....=..=.=..=.=..=...=.=..=..=.===...##',
+                                                 '...=.==.=..=.=..=.=..=...=.=..=..=.=..=....',
+                                                 '....==...==...==..===.....=....==..===.....'] },
+  { name: 'm- happy face',  diff: 'medium', rows: ['.......==..==.......',
+                                                   '....................',
+                                                   '.....=........=.....',
+                                                   '##....==....==....##',
+                                                   '........====........'] },
+  { name: 'm- drop n roll',  diff: 'medium', rows: ['....=..',
+                                                    '....=..',
+                                                    '....=..',
+                                                    '....=..',
+                                                    '###C=..',
+                                                    '.......',
+                                                    '....=##'] },
+  { name: 'm- thread the needle 1',  diff: 'medium', rows: ['.......=...',
+                                                            '.......=...',
+                                                            '.......=...',
+                                                            '...........',
+                                                            '###....####'] },
+  { name: 'm- thread the needle 2',  diff: 'medium', rows: ['.......=...',
+                                                            '.......=...',
+                                                            '.......=...',
+                                                            '.......=...',
+                                                            '###........',
+                                                            '.......=...',
+                                                            '.......=###'] },
+  { name: 'm- gate',  diff: 'medium', rows: ['...=...',
+                                             '...=...',
+                                             '...=...',
+                                             '...P...',
+                                             '###.###'] },
+  { name: 'm- hurdles',  diff: 'medium', rows: ['.....................................#....',
+                                                '.........#.................#..............',
+                                                '..#.............#.....#.........#.........',
+                                                '##.######.######.#####.####.####.####.####'] },
+  { name: 'm- maze 1',  diff: 'medium', rows: ['....==============================================..#...',
+                                               '...........................................=............',
+                                               '....=====================..===================..====....',
+                                               '......................=.................................',
+                                               '####################################################.###'] },
+  { name: 'm- maze 2',  diff: 'medium', rows: ['....==============================================..#...',
+                                               '........................................................',
+                                               '....=====================..=========================....',
+                                               '......................=....................=............',
+                                               '####################################################.###'] },
+  { name: 'm- maze 3',  diff: 'medium', rows: ['....==============================================..#...',
+                                               '......................=....................=............',
+                                               '....=====================..===================..====....',
+                                               '........................................................',
+                                               '####################################################.###'] },
+  { name: 'm- maze 4',  diff: 'medium', rows: ['....==============================================..#...',
+                                               '......................=.................................',
+                                               '....=====================..=========================....',
+                                               '...........................................=............',
+                                               '####################################################.###'] },
+  { name: 'm- maze 5',  diff: 'medium', rows: ['....=================================..=============#...',
+                                               '......................=............=....................',
+                                               '....=====================..=====..==============..==....',
+                                               '.............................=..........................',
+                                               '####################################################.###'] },
+  { name: 'm- hatch',  diff: 'medium', rows: ['....=..#....',
+                                              '....=.......',
+                                              '....==......',
+                                              '............',
+                                              '#######.####'] },
+  /* ---- HARD ---- [gaps: 4-5; tiles: #, =, B, (at most 2 at a time ->) I, C, M, V, S, G, F, P] */
+  { name: 'h- run hard',      diff: 'hard', weight: 4, gap: d => [4, 5], rows: ri => ['#'.repeat(ri(1, 3))] },
+  { name: 'h- pillar gate',   diff: 'hard', rows: ['....PP....',
+                                                   '..........',
+                                                   '..........',
+                                                   '..........',
+                                                   '####..####'] },
+  { name: 'h- geyser stones', diff: 'hard', rows: ['##.G.==.G.==.G.##'] },
+  { name: 'h- fireball gap',  diff: 'hard', rows: ['###.F.###'] },
+  { name: 'h- boost chasm',   diff: 'hard', rows: ['.B............',
+                                                   '####.......###'] },
+  { name: 'h- wide stones',  diff: 'hard', rows: ['##...==...==...==...##'] },
+  { name: 'h- crumble gaps', diff: 'hard', rows: ['##CC..CC..CC..CC..##'] },
+  { name: 'h- crumble hops', diff: 'hard', rows: ['#....C...C...C...C....#'] },
+  { name: 'h- pillar steps', diff: 'hard', rows: ['###PP..PP..PP###'] },
+  { name: 'h- pillar bridge', diff: 'hard', rows: ['#PPPPPPPPPPPP#'] },
+  { name: 'h- long ferry',   diff: 'hard', rows: ['###.......MMM.......###'] },
+  { name: 'h- triple ferry', diff: 'hard', rows: ['#..MMM.....MMM.....MMM..#'] },
+  { name: 'h- ice hop',      diff: 'hard', rows: ['#IIII....II....###'] },
+  { name: 'h- ice hops',     diff: 'hard', rows: ['#II...II...II#'] },
+  { name: 'h- ice slope',    diff: 'hard', rows: ['#I.........',
+                                                  '..I........',
+                                                  '...I.......',
+                                                  '....I.G..##'] },
+  { name: 'h- spring leap', diff: 'hard', rows: ['.........###',
+                                                  '...........',
+                                                  '...........',
+                                                  '...S.......',
+                                                  '####.......'] },
+  { name: 'h- bobbing hops', diff: 'hard', rows: ['.................###',
+                                                  '....................',
+                                                  '............V.......',
+                                                  '....................',
+                                                  '###....V............'] },
+  { name: 'h- MV combo',  diff: 'hard', rows: ['............MMM......###',
+                                               '........................',
+                                               '........................',
+                                               '####....................',
+                                               '.......VVV..............'] },
+  { name: 'h- fire ferry',  diff: 'hard', rows: ['##.....MMM.....##',
+                                                 '........F........'] },
+  { name: 'h- geyser ferry',  diff: 'hard', rows: ['##.....MMMMM.....##',
+                                                   '........G.G........'] },
+  { name: 'h- choice',  diff: 'hard', rows: ['....==CCCCCCCCC...',
+                                             '..................',
+                                             '..................',
+                                             '..VV......F.......',
+                                             '##..##.G.###.G.###'] },
+  { name: 'h- choice 2',  diff: 'hard', rows: ['....==CCCCPCCCC...',
+                                               '..................',
+                                               '..................',
+                                               '..VV..............',
+                                               '##..##.G.#.#.G.###'] },
+  { name: 'h- sad face',  diff: 'hard', rows: ['.......CC..CC.......',
+                                               '....................',
+                                               '........====........',
+                                               '##....==....==....##',
+                                               '.....=.GG..GG.=.....'] },
+  { name: 'h- drop n roll',  diff: 'hard', rows: ['....=..',
+                                                  '....=..',
+                                                  '....=..',
+                                                  '....=..',
+                                                  '###C=..',
+                                                  '.......',
+                                                  '...G=##'] },
+  { name: 'h- thread the needle',  diff: 'hard', rows: ['.........=...',
+                                                        '.........=...',
+                                                        '.........=...',
+                                                        '.........=...',
+                                                        '###.....P=...',
+                                                        '.............',
+                                                        '.........=###'] },
+  { name: 'h- thread the needle 2',  diff: 'hard', rows: ['.....=.....',
+                                                          '.....=.....',
+                                                          '...........',
+                                                          '.....#.....',
+                                                          '###.....###'] },
+  { name: 'h- thread the needle 3',  diff: 'hard', rows: ['.....=.....',
+                                                          '...........',
+                                                          '.....#.....',
+                                                          '...........',
+                                                          '###.....###'] },
+  { name: 'h- exit the needle',  diff: 'hard', rows: ['..=......',
+                                                      '..=......',
+                                                      '..=......',
+                                                      '.........',
+                                                      '###....##'] },
+  { name: 'h- the cage',  diff: 'hard', rows: ['.......=====.......',
+                                               '.......=...=.......',
+                                               '.........F.........',
+                                               '##.....#####.....##'] },
+  { name: 'h- the boiler',  diff: 'hard', rows: ['.......=====.......',
+                                                 '.......=...=.......',
+                                                 '...................',
+                                                 '##.....=====.....##',
+                                                 '........GGG........'] },
+  { name: 'h- hurdles',  diff: 'hard', rows: ['...........F.........................#....',
+                                              '.........#.................#....F.........',
+                                              '..#.............#..F..#.........#.........',
+                                              '##.######.######.#####.####.####.####.####'] },
+  { name: 'h- superman',  diff: 'hard', rows: ['..B..S.............',
+                                               '######.........####'] },
+  { name: 'h- hatch',  diff: 'hard', rows: ['....=..#....',
+                                            '....=.......',
+                                            '....==......',
+                                            '......V.....',
+                                            '######G.####'] },
+  /* ---- NIGHTMARE ---- [gaps: 5-6; tiles: #, =, B, (at most 3 at a time ->) I, C, M, V, S, G, F, P] */
+  { name: 'n- run nightmare', diff: 'nightmare', weight: 4, gap: d => [5, 6], rows: ri => ['#'.repeat(ri(1, 2))] },
+  { name: 'n- boost chasm',   diff: 'nightmare', rows: ['.B............',
+                                                        '####........##'] },
+  { name: 'n- pillar run',    diff: 'nightmare', rows: ['#PP.PP.PP.PP.PP.PP#'] },
+  { name: 'n- pillar bridge', diff: 'nightmare', rows: ['#PPPPPPPPPPPPPPP#'] },
+  { name: 'n- fire & geysers',   diff: 'nightmare', rows: ['##.G.==.F.==.G.##'] },
+  { name: 'n- fire & ice',       diff: 'nightmare', rows: ['#I.G.I.G.I.G.I.G.#'] },
+  { name: 'n- fireball crumble', diff: 'nightmare', rows: ['........F........',
+                                                           '###CCCCCCCCCCC###'] },
+  { name: 'n- narrow stones', diff: 'nightmare', rows: ['##....==....==....##'] },
+  { name: 'n- double ferry',  diff: 'nightmare', rows: ['#......MM.....MM......#'] },
+  { name: 'n- geyser ferry',  diff: 'nightmare', rows: ['##.....MMMMM.....##',
+                                                        '.......G.G.G.......'] },
+  { name: 'n- ice gaps',      diff: 'nightmare', rows: ['##I....I....I....I##'] },
+  { name: 'n- icy mountain',  diff: 'nightmare', rows: ['..................I....................',
+                                                        '.............I.........................',
+                                                        '........................I..............',
+                                                        '........I......................I.......',
+                                                        '##I..................................##'] },
+  { name: 'n- crumble climb',  diff: 'nightmare', rows: ['.................C..........C...........',
+                                                         '........C....C..........................',
+                                                         '........................C...............',
+                                                         '........................................',
+                                                         '##....C..........................C....##'] },
+  { name: 'n- bobbing hill',  diff: 'nightmare', rows: ['............V.........V...........',
+                                                        '..................................',
+                                                        '###....V.........V.........V....##'] },
+  { name: 'n- MV combo',  diff: 'nightmare', rows: ['...................###',
+                                                    '......................',
+                                                    '..............V.......',
+                                                    '......................',
+                                                    '###.....M.............'] },
+  { name: 'n- spring leap', diff: 'nightmare', rows: ['........C....#',
+                                                      '..............',
+                                                      '..............',
+                                                      '...S..........',
+                                                      '####..........'] },
+  { name: 'n- leap of faith',  diff: 'nightmare', rows: ['....PP......MM...........',
+                                                         '.........................',
+                                                         '.........................',
+                                                         '####..................P##'] },
+  { name: 'n- MVP combo',  diff: 'nightmare', rows: ['..............PP.................',
+                                                     '.................................',
+                                                     '.......................MM........',
+                                                     '........VV.....................##',
+                                                     '###..............................'] },
+  { name: 'n- ferry to platforms',  diff: 'nightmare', rows: ['................PP...PP...PP.....',
+                                                              '.................................',
+                                                              '........MM.......................',
+                                                              '.................................',
+                                                              '##..............................#'] },
+  { name: 'n- fire pillar 1',  diff: 'nightmare', rows: ['......F......',
+                                                         '##....P....##'] },
+  { name: 'n- fire pillar 2',  diff: 'nightmare', rows: ['......F......',
+                                                         '......P......',
+                                                         '.............',
+                                                         '.............',
+                                                         '.............',
+                                                         '###.......###'] },
+  { name: 'n- fire ferry 1',  diff: 'nightmare', rows: ['......F......',
+                                                        '##....M....##'] },
+  { name: 'n- fire ferry 2',  diff: 'nightmare', rows: ['##.....MM.....##',
+                                                        '.....F....F.....'] },
+  { name: 'n- choice',  diff: 'nightmare', rows: ['.........===..........',
+                                                  '......................',
+                                                  '.====.................',
+                                                  '......................',
+                                                  '#####PPPPPG...##....##'] },
+  { name: 'n- choice 2',  diff: 'nightmare', rows: ['.........C....C.....',
+                                                    '....................',
+                                                    '.====...............',
+                                                    '....................',
+                                                    '#####PPPPG...MM...##'] },
+  { name: 'n- the trap',  diff: 'nightmare', rows: ['..=====..',
+                                                    '..=...=..',
+                                                    '..=.F.=..',
+                                                    '.........',
+                                                    '###...###'] },
+  { name: 'n- the boiler',  diff: 'nightmare', rows: ['.......=======.......',
+                                                      '.......=.....=.......',
+                                                      '.....................',
+                                                      '##.....=======.....##',
+                                                      '.......G.G.G.G.......'] },
+];
+
+/* =========================================================
+   LEVEL PLAN  <-- tune the difficulty curve here!
+   level: [easy, medium, hard, nightmare] = how many sections of each
+   difficulty that level is built from (~16 sections makes a ~200-tile
+   level; sections are shuffled but ramp up gently toward the end).
+   Levels past the last entry reuse the last entry. In 1P you advance one
+   level per win; in 2P you pick any level up to the last one listed.
+   ========================================================= */
+const LEVEL_PLAN = {
+   1: [16, 0, 0, 0],   2: [16, 0, 0, 0],   3: [14, 2, 0, 0],   4: [12, 4, 0, 0],
+   5: [10, 6, 0, 0],   6: [8, 8, 0, 0],    7: [6, 10, 0, 0],   8: [4, 12, 0, 0],
+   9: [2, 14, 0, 0],  10: [1, 14, 1, 0],  11: [0, 14, 2, 0],  12: [0, 13, 3, 0],
+  13: [0, 12, 4, 0],  14: [0, 11, 5, 0],  15: [0, 10, 6, 0],  16: [0, 9, 7, 0],
+  17: [0, 8, 8, 0],   18: [0, 7, 9, 0],   19: [0, 6, 10, 0],  20: [0, 5, 10, 1],
+  21: [0, 4, 11, 1],  22: [0, 3, 12, 1],  23: [0, 2, 13, 1],  24: [0, 1, 14, 1],
+  25: [0, 0, 14, 2],  26: [0, 0, 13, 3],  27: [0, 0, 12, 4],  28: [0, 0, 11, 5],
+  29: [0, 0, 10, 6],  30: [0, 0, 9, 7],   31: [0, 0, 8, 8],   32: [0, 0, 7, 9],
+  33: [0, 0, 6, 10],  34: [0, 0, 5, 11],  35: [0, 0, 4, 12],  36: [0, 0, 3, 13],
+  37: [0, 0, 2, 14],  38: [0, 0, 1, 15],  39: [0, 0, 0, 16],  40: [0, 0, 0, 16],
+};
+const MAX_LEVEL = Math.max(...Object.keys(LEVEL_PLAN).map(Number));
+const planFor = n => LEVEL_PLAN[Math.min(n, MAX_LEVEL)];
+const TIER_NAMES = ['Easy', 'Medium', 'Hard', 'Nightmare'];
+
+/* =========================================================
+   THE FLOOR IS LAVA (side-scrolling platformer)
+   1P: race the clock. 2P: split screen, same seeded map,
+   first to the flag wins. P1 = arrow keys (1P mode also accepts
+   W/A/D), P2 = W/A/D. Level = seeded random segments, ~200 tiles.
+   Section layouts live in SECTION_TEMPLATES above. Hazards: springs, geysers, fireballs, speed boost.
+   ========================================================= */
+function initLavaFloor(container) {
+  const TILE = 32, VW = 680, VH = 320, LEN = 200, LAVA_Y = 280, R = 14;
+  const GRAV = 1800, JUMP_V = -620, MAX_VX = 230, MAX_VY = 900, TIME_LIMIT = 100;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lv = { 1: 1, 2: 1 };   // current level number per mode
+  let mode = 1, state = 'menu', cd = 0, timeLeft = TIME_LIMIT+(5*lv[1]), clock = 0, rafId = 0, last = 0;
+  let level, players = [], controls = [];
+  const particles = [];
+
+  /* ---------- level generation ---------- */
+  function rng(seed) {
+    return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function generateLevel(seed, lvNum) {
+    const rand = rng(seed), ri = (a, b) => a + Math.floor(rand() * (b - a + 1));
+    const plats = [], springs = [], geysers = [], fireballs = [], boosts = [], cps = [];
+    let x = 0, row = 6, lastCp = 0;
+    const mk = (cx, r, w, ch) => {
+      const y = r * TILE, b = { x: cx * TILE, y, w: w * TILE, h: 16 };
+      if (ch === '=') return { ...b, kind: 'stone' };
+      if (ch === 'C') return { ...b, kind: 'crumble' };
+      if (ch === 'M') return { ...b, kind: 'mover', x0: b.x, y0: y, ax: 64, ay: 0, sp: 1.2, ph: rand() * 6 };
+      if (ch === 'V') return { ...b, kind: 'mover', x0: b.x, y0: y, ax: 0, ay: 32, sp: 1.0, ph: 0 };
+      if (ch === 'P') return { ...b, kind: 'pillar', h: 400, hi: y, lo: LAVA_Y + 20, ph: rand() };
+      return { ...b, h: VH - y, kind: ch === 'I' ? 'ice' : 'run' };
+    };
+    const place = (tpl, d) => {
+      let rows = typeof tpl.rows === 'function' ? tpl.rows(ri, d) : tpl.rows;
+      const W = Math.max(...rows.map(s => s.length)); rows = rows.map(s => s.padEnd(W, '.'));
+      const e = rows.findIndex(s => s[0] === '#'), lo = Math.max(4, e + 2), hi = Math.min(7, 9 - rows.length + e);
+      if (e < 0 || lo > hi) { console.warn('Lava template unusable:', tpl.name); return false; }
+      const g = typeof tpl.gap === 'function' ? tpl.gap(d) : (tpl.gap || [2, 3]), gap = ri(g[0], g[1]);
+      const base = clamp(row + (gap >= 4 ? ri(-1, 0) : ri(-1, 1)), lo, hi) - e;
+      x += gap; let best = null;
+      rows.forEach((line, l) => {
+        for (let c = 0, n; c < W; c += n) {
+          const ch = line[c]; n = 1; while (c + n < W && line[c + n] === ch) n++;
+          if ('SGFB'.includes(ch)) for (let i = 0; i < n; i++) {
+            const cx = (x + c + i) * TILE, cy = (base + l) * TILE;
+            if (ch === 'S') springs.push({ x: cx, y: cy });
+            else if (ch === 'G') geysers.push({ x: cx, h: 5 * TILE, ph: rand() * 4 });
+            else if (ch === 'F') fireballs.push({ cx: cx + TILE / 2, cy: cy + TILE / 2, r: 72, sp: (rand() < 0.5 ? -1 : 1) * 2, ph: rand() * 6.28 });
+            else boosts.push({ x: cx + TILE / 2, y: cy + TILE / 2 });
+          }
+          else if (ch === 'C') for (let i = 0; i < n; i++) plats.push(mk(x + c + i, base + l, 1, ch));
+          else if ('#=MVIP'.includes(ch)) {
+            plats.push(mk(x + c, base + l, n, ch));
+            if (ch === '#' && n >= 5 && (!best || n > best.n)) best = { n, cx: (x + c + n / 2) * TILE, y: (base + l) * TILE };
+          }
+        }
+      });
+      if (best && x - lastCp >= 45) { cps.push({ x: best.cx, y: best.y }); lastCp = x; }
+      const last = rows.findIndex(s => s[W - 1] === '#'); row = base + (last < 0 ? e : last);
+      x += W; return true;
+    };
+    const plan = planFor(lvNum);
+    const makeDeck = () => plan.flatMap((n, i) => Array(n).fill(i)).map(i => [i + rand() * 1.5, i]).sort((u, v) => u[0] - v[0]).map(u => u[1]);
+    const pool = i => { for (let k = i; k >= 0; k--) { const l = SECTION_TEMPLATES.filter(t => t.diff === TIER_NAMES[k].toLowerCase()); if (l.length) return l; } return SECTION_TEMPLATES; };
+    const draw = pl => { let r = rand() * pl.reduce((s, t) => s + (t.weight || 1), 0); for (const t of pl) if ((r -= (t.weight || 1)) < 0) return t; return pl[0]; };
+    plats.push(mk(0, 6, 10, '#')); x = 10;
+    let deck = makeDeck();
+    for (let tries = 0; x < LEN - 14 && tries < 2000; tries++) {
+      if (!deck.length) deck = makeDeck();
+      place(draw(pool(deck.shift())), x / LEN);
+    }
+    x += 2; plats.push(mk(x, row, 12, '#'));
+    return { plats, springs, geysers, fireballs, boosts, cps: [{ x: 2 * TILE, y: 6 * TILE }, ...cps], finishX: (x + 8) * TILE,
+             finishY: row * TILE, width: (x + 12) * TILE };
+  }
+
+  /* ---------- players ---------- */
+  function newPlayer(i) {
+    const cp = level.cps[0];
+    return { i, color: i ? '#4fc3f7' : '#ff6b6a', x: cp.x, y: cp.y - R - 1, vx: 0, vy: 0, rot: 0,
+             onGround: false, coyote: 0, buffer: 0, cp, done: false, ground: null, sprung: false, boostT: 0, got: new Set(), dying: 0, cam: 0, deaths: 0,
+             keys: { left: false, right: false, jump: false },
+             grip: 1, speedMul: 1 /* PHASE 4: ice sets grip, PHASE 5: boost sets speedMul */ };
+  }
+  function setup() {
+    level = generateLevel(Math.random() * 1e9 | 0, lv[mode]);
+    particles.length = 0;
+    players = Array.from({ length: mode }, (_, i) => newPlayer(i));
+    controls = mode === 1
+      ? [{ left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], jump: ['ArrowUp', 'KeyW'] }]
+      : [{ left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'] },
+         { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW'] }];
+    timeLeft = TIME_LIMIT+(5*lv[1]); state = 'menu';
+  }
+  function start() { setup(); state = 'countdown'; cd = 3.99; }
+
+  function splash(x, y, color, lava) {
+    for (let i = 0; i < 28; i++) {
+      const a = lava ? -Math.PI / 2 + (Math.random() - 0.5) * 1.7 : Math.random() * 6.28, sp = 80 + Math.random() * (lava ? 280 : 200);
+      const life = 0.6 + Math.random() * 0.5;
+      particles.push({ x: x + (Math.random() - 0.5) * 12, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life, max: life, r: 2 + Math.random() * 3,
+        c: i % 4 === 0 ? color : (i % 2 ? (lava ? '#ffb13c' : '#ffe08a') : '#ff6a2a') });
+    }
+  }
+  function die(p, lava) {            // splash, freeze for 0.7s, then respawn (see stepPlayer)
+    if (p.dying > 0) return;
+    p.dying = 0.7; p.vx = p.vy = 0; splash(p.x, lava ? LAVA_Y : p.y, p.color, lava);
+  }
+  function respawn(p) { p.dying = 0; p.boostT = 0; p.got = new Set(); p.x = p.cp.x; p.y = p.cp.y - R - 1; p.vx = p.vy = 0; p.deaths++; }
+
+  function overlap(p, o) { return !o.gone && p.x + R > o.x && p.x - R < o.x + o.w && p.y + R > o.y && p.y - R < o.y + o.h; }
+
+  function stepPlayer(p, dt) {
+    if (p.dying > 0) { if ((p.dying -= dt) <= 0) respawn(p); return; }
+    p.boostT = Math.max(0, p.boostT - dt); p.speedMul = p.boostT > 0 ? 1.5 : 1;
+    const k = p.keys, dir = (k.right ? 1 : 0) - (k.left ? 1 : 0), maxV = MAX_VX * p.speedMul;
+    if (dir) p.vx += dir * (p.onGround ? 1600 : 900) * p.grip * p.speedMul * dt;
+    else if (p.onGround) { const f = 1800 * p.grip * dt; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
+    p.vx = clamp(p.vx, -maxV, maxV);
+
+    p.coyote = p.onGround ? 0.1 : p.coyote - dt; p.buffer -= dt;
+    if (p.buffer > 0 && p.coyote > 0) { p.vy = JUMP_V; p.buffer = 0; p.coyote = 0; }
+    if (p.vy >= 0) p.sprung = false;
+    p.vy = Math.min(MAX_VY, p.vy + (p.vy < 0 && !k.jump && !p.sprung ? GRAV * 2.2 : GRAV) * dt);
+
+    if (p.ground) { p.x += p.ground.dx || 0; p.y += p.ground.dy || 0; }
+    p.x += p.vx * dt;
+    for (const o of level.plats) if (overlap(p, o)) {
+      if (p.y + R - o.y <= 12 && p.vy >= 0) p.y = o.y - R;                           // clipped a tile's top edge: step up onto it
+      else { p.x = p.x < o.x + o.w / 2 ? o.x - R : o.x + o.w + R; p.vx = 0; }         // otherwise push out toward the nearer side
+    }
+    p.x = Math.max(R, p.x);
+    p.y += p.vy * dt; p.onGround = false; p.ground = null;
+    for (const o of level.plats) if (overlap(p, o)) {
+      if (p.vy > 0 || p.y < o.y) {
+        p.y = o.y - R; p.onGround = true; p.ground = o;
+        if (o.kind === 'crumble' && o.t === undefined) o.t = CRUMBLE_DELAY;
+      } else p.y = o.y + o.h + R;
+      p.vy = 0;
+    }
+    for (const sp of level.springs) if (p.vy >= 0 && p.x + R > sp.x && p.x - R < sp.x + TILE && p.y + R > sp.y + TILE - 12 && p.y < sp.y + TILE) {
+      p.vy = -900; p.sprung = true; p.onGround = false; p.ground = null; sp.t = 0.25;
+    }
+    p.grip = p.ground && p.ground.kind === 'ice' ? 0.2 : 1;
+    for (const g of level.geysers) if (geyserH(g) > 0 && p.x + R > g.x + 4 && p.x - R < g.x + TILE - 4 && p.y + R > LAVA_Y - geyserH(g)) return die(p, false);
+    for (const f of level.fireballs) for (let k = 0; k < 2; k++) {
+      const [fx, fy] = fireballPos(f, k);
+      if (Math.hypot(p.x - fx, p.y - fy) < R + 9) return die(p, false);
+    }
+    level.boosts.forEach((b, i) => { if (!p.got.has(i) && Math.hypot(p.x - b.x, p.y - b.y) < R + 12) { p.got.add(i); p.boostT = 4; } });
+    p.rot += p.vx * dt / R;
+    for (const c of level.cps) if (p.x >= c.x && c.x > p.cp.x) p.cp = c;
+    if (p.y > LAVA_Y) die(p, true);
+    if (p.x >= level.finishX) p.done = true;
+  }
+
+  /* Obstacles: crumbling tiles, moving platforms, springs, geysers, fireballs, speed boost. */
+  const PILLAR_PERIOD = 5;   // seconds for a pillar to go down and back up
+  function updateObstacles(dt) {
+    for (const o of level.plats) {
+      if (o.kind === 'mover') {
+        const px = o.x, py = o.y, s = Math.sin(clock * o.sp + o.ph);
+        o.x = o.x0 + s * o.ax; o.y = o.y0 + s * o.ay; o.dx = o.x - px; o.dy = o.y - py;
+      } else if (o.kind === 'pillar') {   // eases between its raised height and below the lava, pausing at each end
+        const py = o.y, u = (clock / PILLAR_PERIOD + o.ph) % 1, tri = u < 0.5 ? u * 2 : 2 - u * 2, f = clamp((tri - 0.2) / 0.6, 0, 1);
+        o.y = o.lo + (o.hi - o.lo) * f * f * (3 - 2 * f); o.dy = o.y - py; o.dx = 0;
+      }
+    }
+    for (const s of level.springs) if (s.t > 0) s.t -= dt;
+  }
+  const GEYSER_CYCLE = 4;   // 2.0s idle, 0.8s warning bubbles, 0.8s eruption, 0.4s idle
+  function geyserH(g) {
+    const e = (clock + g.ph) % GEYSER_CYCLE - 2.8;
+    return e < 0 || e > 0.8 ? 0 : g.h * (e < 0.15 ? e / 0.15 : e > 0.65 ? (0.8 - e) / 0.15 : 1);
+  }
+  function fireballPos(f, k) { const a = clock * f.sp + f.ph + k * Math.PI; return [f.cx + Math.cos(a) * f.r, f.cy + Math.sin(a) * f.r]; }
+  function drawObstacles(c, pl) {
+    for (const g of level.geysers) {
+      const t = (clock + g.ph) % GEYSER_CYCLE, h = geyserH(g);
+      if (t >= 2 && t < 2.8) { c.fillStyle = '#ffb13c'; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(g.x + 8 + i * 8, LAVA_Y - 6 - ((t * 40 + i * 9) % 18), 3, 0, 7); c.fill(); } }
+      if (h > 0) { const gr = c.createLinearGradient(0, LAVA_Y - h, 0, LAVA_Y); gr.addColorStop(0, '#fff2a8'); gr.addColorStop(1, '#ff6a2a');
+        c.fillStyle = gr; c.fillRect(g.x + 4, LAVA_Y - h, TILE - 8, h); }
+    }
+    for (const f of level.fireballs) for (let k = 0; k < 2; k++) {
+      const [fx, fy] = fireballPos(f, k);
+      c.strokeStyle = 'rgba(255,200,120,0.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(f.cx, f.cy); c.lineTo(fx, fy); c.stroke();
+      c.fillStyle = '#ff7a2f'; c.beginPath(); c.arc(fx, fy, 9, 0, 7); c.fill();
+      c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(fx, fy, 4, 0, 7); c.fill();
+      if (k === 0) { c.fillStyle = '#c7c3e6'; c.beginPath(); c.arc(f.cx, f.cy, 4, 0, 7); c.fill(); }
+    }
+    c.font = '22px sans-serif'; c.textAlign = 'center';
+    level.boosts.forEach((b, i) => { if (!pl.got.has(i)) c.fillText('⚡', b.x, b.y + 8 + Math.sin(clock * 4 + i) * 3); });
+    c.textAlign = 'left';
+    for (const s of level.springs) {
+      const h = s.t > 0 ? 6 : 12;
+      c.fillStyle = '#c7c3e6'; c.fillRect(s.x + 6, s.y + TILE - h, TILE - 12, h);
+      c.fillStyle = '#ffc93c'; c.fillRect(s.x + 2, s.y + TILE - h - 4, TILE - 4, 5);
+    }
+  }
+
+  /* Crumbling tiles are shared by both players: they fall CRUMBLE_DELAY seconds after anyone lands on them,
+     then regrow CRUMBLE_REGROW seconds later (waiting until nobody is overlapping the spot). */
+  const CRUMBLE_DELAY = 0.45, CRUMBLE_REGROW = 4;
+  function updateCrumbles(dt) {
+    for (const o of level.plats) {
+      if (o.kind !== 'crumble' || o.t === undefined) continue;
+      if (!o.gone) { if ((o.t -= dt) <= 0) { o.gone = true; o.fy = 0; o.fv = 0; o.rg = CRUMBLE_REGROW; } }
+      else {
+        o.fy += (o.fv += 1800 * dt) * dt;
+        if ((o.rg -= dt) <= 0 && !players.some(q => q.x + R > o.x && q.x - R < o.x + o.w && q.y + R > o.y - 4 && q.y - R < o.y + o.h + 4)) {
+          o.gone = false; o.t = undefined; o.fy = 0;
+        }
+      }
+    }
+  }
+  function update(dt) {
+    clock += dt;
+    for (const q of particles) { q.vy += 900 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
+    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+    for (const q of players) q.cam += (clamp(q.x - VW * 0.35, 0, level.width - VW) - q.cam) * Math.min(1, dt * 8);
+    if (state === 'countdown') { cd -= dt; if (cd <= 0) state = 'play'; return; }
+    if (state !== 'play') return;
+    if (mode === 1 && (timeLeft -= dt) <= 0) { timeLeft = 0; return endGame(-1); }
+    updateObstacles(dt);
+    updateCrumbles(dt);
+    for (const p of players) stepPlayer(p, dt);
+    const w = players.find(p => p.done);
+    if (w) endGame(w.i);
+  }
+
+  async function endGame(winner) {
+    state = 'over';
+    const n = lv[mode]; let msg, btns;
+    if (winner < 0) { msg = `Time's up! The lava wins this round of Level ${n}.`; btns = ['Retry level', 'Close']; }
+    else if (mode === 1) { msg = `Level ${n} complete with ${timeLeft.toFixed(1)}s to spare! Score: ${Math.round(timeLeft * 100)}`; btns = ['Next level', 'Close']; lv[1]++; }
+    else { msg = `Player ${winner + 1} wins the race on Level ${n}!`; btns = ['Race again', 'Close']; }
+    updateLevelBar();
+    if (await showMessageBox(msg, btns) === 0) start();
+  }
+
+  /* ---------- drawing ---------- */
+  function drawBall(c, p) {
+    c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+    if (p.boostT > 0) { c.strokeStyle = '#ffc93c'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, R + 4, 0, 7); c.stroke(); }
+    c.fillStyle = p.color; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, R - 4, 0.3, 2.2); c.stroke();
+    c.restore();
+  }
+  function drawFlag(c, x, y, color) {
+    c.fillStyle = '#ddd'; c.fillRect(x - 2, y - 64, 4, 64);
+    c.fillStyle = color; c.beginPath(); c.moveTo(x + 2, y - 64); c.lineTo(x + 30, y - 52); c.lineTo(x + 2, y - 40); c.fill();
+  }
+  function drawView(vi) {
+    const p = players[vi], oy = vi * VH, camX = p.cam;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, oy, VW, VH); ctx.clip(); ctx.translate(0, oy);
+    const bg = ctx.createLinearGradient(0, 0, 0, VH); bg.addColorStop(0, '#1a0f1f'); bg.addColorStop(1, '#4a1a22');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
+    ctx.save(); ctx.translate(-camX, 0);
+    for (const o of level.plats) {
+      if (o.x + o.w < camX || o.x > camX + VW) continue;
+      const oy2 = o.y + (o.gone ? o.fy : 0), ox2 = o.x + (o.t !== undefined && !o.gone ? Math.sin(clock * 70) * 1.5 : 0);
+      if (o.gone) {   // faint outline shows where the tile will regrow; it flashes just before
+        ctx.globalAlpha = o.rg < 1 ? 0.3 + 0.25 * Math.sin(clock * 20) : 0.18;
+        ctx.strokeStyle = '#d9a37e'; ctx.lineWidth = 2; ctx.strokeRect(o.x + 1, o.y + 1, o.w - 2, o.h - 2); ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = { stone: '#5a4660', crumble: '#9a6446', mover: '#2f7f9e', ice: '#8fd3ee' }[o.kind] || '#4a3a52';
+      ctx.fillRect(ox2, oy2, o.w, o.h);
+      ctx.fillStyle = o.kind === 'ice' ? '#e4f8ff' : '#8a6f7a'; ctx.fillRect(ox2, oy2, o.w, 6);
+      if (o.kind === 'pillar') {
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+        for (let gy = oy2 + 32; gy < VH; gy += 32) { ctx.beginPath(); ctx.moveTo(ox2, gy); ctx.lineTo(ox2 + o.w, gy); ctx.stroke(); }
+      }
+    }
+    for (const c of level.cps) drawFlag(ctx, c.x, c.y, p.cp.x >= c.x ? '#33e151' : '#543636');
+    drawFlag(ctx, level.finishX, level.finishY, '#ffc93c');
+    drawObstacles(ctx, p);
+
+    if (mode > 1 && vi < 1) {
+      players.slice().reverse().forEach(q => { if (!(q.dying > 0)) drawBall(ctx, q); });
+    } else {
+      players.forEach(q => { if (!(q.dying > 0)) drawBall(ctx, q); });
+    }
+
+    ctx.beginPath(); ctx.moveTo(camX, VH);
+    for (let x = camX; x <= camX + VW + 8; x += 8) ctx.lineTo(x, LAVA_Y + Math.sin((x + clock * 60) / 24) * 3);
+    ctx.lineTo(camX + VW + 8, VH); ctx.closePath();
+    const lavaG = ctx.createLinearGradient(0, LAVA_Y, 0, VH); lavaG.addColorStop(0, '#ffb13c'); lavaG.addColorStop(1, '#d6341f');
+    ctx.fillStyle = lavaG; ctx.fill();
+    for (const q of particles) { ctx.globalAlpha = Math.max(0, q.life / q.max); ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    ctx.fillStyle = '#fdfbf7'; ctx.font = '800 16px Nunito, sans-serif'; ctx.textAlign = 'left';
+    const pct = Math.min(100, Math.round(p.x / level.finishX * 100));
+    ctx.fillText(mode === 1 ? `⏱ ${Math.ceil(timeLeft)}   Lv ${lv[1]}   ${pct}%${p.boostT > 0 ? '   ⚡' + Math.ceil(p.boostT) : ''}` : `P${vi + 1}   Lv ${lv[2]}   ${pct}%${p.boostT > 0 ? '   ⚡' + Math.ceil(p.boostT) : ''}`, 12, 24);
+    if (vi === 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, 2); }
+    ctx.restore();
+  }
+  function draw() {
+    for (let i = 0; i < mode; i++) drawView(i);
+    const msg = state === 'menu' ? 'Press Start' : state === 'countdown' ? (cd > 1 ? Math.floor(cd) : 'GO!') : '';
+    if (msg) {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, VW, VH * mode);
+      ctx.fillStyle = '#fdfbf7'; ctx.textAlign = 'center'; ctx.font = '800 48px "Baloo 2", sans-serif';
+      ctx.fillText(msg, VW / 2, VH * mode / 2 + 16);
+    }
+  }
+  function loop(t) {
+    const dt = Math.min(0.033, (t - last) / 1000 || 0); last = t;
+    update(dt); draw(); rafId = requestAnimationFrame(loop);
+  }
+
+  /* ---------- input ---------- */
+  function onKey(e, down) {
+    players.forEach((p, i) => ['left', 'right', 'jump'].forEach(a => {
+      if (!controls[i][a].includes(e.code)) return;
+      p.keys[a] = down; e.preventDefault();
+      if (a === 'jump' && down && !e.repeat) p.buffer = 0.12;
+    }));
+  }
+  const keyDown = e => onKey(e, true), keyUp = e => onKey(e, false);
+  window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp);
+
+  /* ---------- DOM ---------- */
+  const panel = document.createElement('div'); panel.className = 'game-panel';
+  const chips = document.createElement('div'); chips.className = 'chip-toggle';
+  const chipEls = [1, 2].map(m => {
+    const b = document.createElement('button'); b.className = 'chip-btn'; b.textContent = m + (m === 1 ? ' Player' : ' Players');
+    b.addEventListener('click', () => { mode = m; sizeCanvas(); setup(); b.blur(); }); chips.appendChild(b); return b;
+  });
+  const canvas = document.createElement('canvas'); canvas.className = 'lava-canvas'; canvas.width = VW;
+  const ctx = canvas.getContext('2d');
+  function sizeCanvas() { canvas.height = VH * mode; if (typeof updateLevelBar === 'function') updateLevelBar(); chipEls.forEach((b, i) => b.classList.toggle('active', i + 1 === mode)); }
+  const hint = document.createElement('div'); hint.className = 'lava-hint';
+  hint.textContent = '1P: ← → ↑ (or A/D/W) — beat the clock to advance a level. 2P: pick a level; P1 arrows, P2 A/W/D.';
+  const startBtn = document.createElement('button'); startBtn.className = 'lava-btn'; startBtn.textContent = 'Start';
+  startBtn.addEventListener('click', () => { start(); startBtn.blur(); });
+  const levelBar = document.createElement('div'); levelBar.className = 'chip-toggle'; levelBar.style.margin = '-8px 0 0';
+  const lvBtn = (txt, fn) => { const b = document.createElement('button'); b.className = 'chip-btn'; b.textContent = txt;
+    b.addEventListener('click', () => { fn(); b.blur(); }); levelBar.appendChild(b); return b; };
+  const lvDown = lvBtn('−', () => changeLevel(-1));
+  const lvLabel = document.createElement('span'); lvLabel.style.cssText = 'font-weight:800;align-self:center;min-width:150px;text-align:center'; levelBar.appendChild(lvLabel);
+  const lvUp = lvBtn('+', () => changeLevel(1));
+  const lvReset = lvBtn('↺ Level 1', () => { lv[1] = 1; updateLevelBar(); setup(); });
+  function changeLevel(d) {
+    if (mode !== 2 || state === 'play' || state === 'countdown') return;
+    lv[2] = clamp(lv[2] + d, 1, MAX_LEVEL); updateLevelBar(); setup();
+  }
+  function updateLevelBar() {
+    const top = planFor(lv[mode]).reduce((a, c, i) => c > 0 ? i : a, 0);
+    lvLabel.textContent = `Level ${lv[mode]} — ${TIER_NAMES[top]}`;
+    lvDown.style.display = lvUp.style.display = mode === 2 ? '' : 'none';
+    lvReset.style.display = mode === 1 && lv[1] > 1 ? '' : 'none';
+  }
+  [chips, levelBar, canvas, hint, startBtn].forEach(el => panel.appendChild(el)); container.appendChild(panel);
+
+  sizeCanvas(); setup(); rafId = requestAnimationFrame(loop);
+
+  return function cleanup() {
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp);
+  };
+}
 
 
 renderHub();

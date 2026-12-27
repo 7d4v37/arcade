@@ -33,6 +33,7 @@ const GAMES = [
   { id: 'mazerunner',   name: 'Maze Runner',     icon: '🧭', color: 'sun',       ready: true, init: initMazeRunner },
   { id: 'dungeoncrawl', name: 'Dungeon Crawl',   icon: '🏰', color: 'mint', ready: true, init: initDungeonCrawl },
   { id: 'roboroute',    name: 'Robo Route',      icon: '🤖',  color: 'sky',      ready: true, init: initRoboRoute },
+  { id: 'cookies',     name: 'Who Ate the Cookies?', icon: '🍪', color: 'grape', ready: true, init: initCookieCaper },
 ];
 
 
@@ -507,9 +508,9 @@ const PW_SHAPES = ['straight', 'elbow', 't', 'cross'];
 // ---- Tunable settings — safe to hand-edit any of these numbers. ----
 // Grid size per difficulty. tileSize is in pixels.
 const PW_DIFFICULTIES = {
-  easy: { label: '🟢 Easy', rows: 4, cols: 4, tileSize: 76 },
-  medium: { label: '🟡 Medium', rows: 6, cols: 6, tileSize: 62 },
-  hard: { label: '🔴 Hard', rows: 8, cols: 8, tileSize: 50 },
+  easy: { label: 'Easy', rows: 4, cols: 4, tileSize: 76 },
+  medium: { label: 'Medium', rows: 6, cols: 6, tileSize: 62 },
+  hard: { label: 'Hard', rows: 8, cols: 8, tileSize: 50 },
 };
 // Classic mode is always exactly 1 bulb, 0 hazards, at every difficulty.
 // Challenge mode's bulb/hazard counts are looked up per difficulty below,
@@ -519,7 +520,7 @@ const PW_DIFFICULTIES = {
 // powered, so more connections = easier to trip up by accident.
 const PW_MODES = {
   classic: { label: '💡 Classic' },
-  challenge: { label: '⚡ Challenge' },
+  challenge: { label: '💥 Challenge' },
 };
 const PW_CHALLENGE_CONFIG = {
   easy: { bulbs: 2, hazards: 1, hazardMinConn: 1, hazardMaxConn: 1 },
@@ -806,8 +807,8 @@ function initPowerPath(container) {
       const note = document.createElement('div');
       note.className = 'ng-stats';
       const bulbWord = cfg.bulbs > 1 ? `all ${cfg.bulbs} bulbs` : 'the bulb';
-      const hazardWord = cfg.hazards > 1 ? `${cfg.hazards} hazards` : 'the hazard';
-      note.textContent = `⚡ Challenge: light ${bulbWord}, but never power the 💥 ${hazardWord}!`;
+      const hazardWord = cfg.hazards > 1 ? `any of the ${cfg.hazards} hazards` : 'the hazard';
+      note.textContent = `Challenge: light ${bulbWord} 💡, but never power ${hazardWord} 💥!`;
       panel.appendChild(note);
     }
 
@@ -973,7 +974,7 @@ function initPowerPath(container) {
         locked = false;
         warningEl.textContent = '';
         refreshPowerState();
-      }, 900);
+      }, 1600);
       return;
     }
     if (allBulbsLit) {
@@ -1440,8 +1441,8 @@ function initMazeRunner(container) {
    Cipher Quest for visual consistency.
    ========================================================= */
 const DG_SHAPES = [
-  { id: 'circle', name: 'Circle', desc: 'Permanently floats over pits — no need to activate it.' },
-  { id: 'square', name: 'Square', desc: 'Permanently immune to lava — walks right through unharmed.' },
+  { id: 'circle', name: 'Circle', desc: 'Floats over pits.' },
+  { id: 'square', name: 'Square', desc: 'Immune to fire.' },
   { id: 'triangle', name: 'Triangle', desc: 'Smashes through boulders blocking a corridor.' },
 ];
 const DG_SHAPE_MARKUP = {
@@ -1770,6 +1771,10 @@ function initDungeonCrawl(container) {
   });
   creationSection.appendChild(colorRow);
 
+  const preview = document.createElement('div');
+  preview.className = 'dg-preview';
+  creationSection.appendChild(preview);
+
   const levelLabel = document.createElement('div');
   levelLabel.className = 'fish-subtext';
   levelLabel.textContent = 'Step 3: Choose how long your dungeon run is';
@@ -1787,10 +1792,6 @@ function initDungeonCrawl(container) {
     levelBtns[opt.id] = btn;
   });
   creationSection.appendChild(levelRow);
-
-  const preview = document.createElement('div');
-  preview.className = 'dg-preview';
-  creationSection.appendChild(preview);
 
   const beginBtn = document.createElement('button');
   beginBtn.className = 'primary-btn';
@@ -1893,37 +1894,54 @@ function initDungeonCrawl(container) {
         } else if (dgGrid[ty][tx] === 4) {
           const type = dgHazards.get(`${ty},${tx}`);
           if (type === 'lava') {
-            ctx.fillStyle = '#d84315';
+            ctx.fillStyle = '#201c47';
             ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
+            ctx.font = `${Math.floor(DG_TILE * 1.1)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            //ctx.fillStyle = '#ffffff';
+            ctx.fillText('🔥', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
+            //ctx.fillStyle = '#d84315';
+            //ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
           } else {
+            //ctx.font = `${Math.floor(DG_TILE * 1.2)}px sans-serif`;
+            //ctx.textAlign = 'center';
+            //ctx.textBaseline = 'middle';
+            //ctx.fillStyle = '#ffffff';
+            //ctx.fillText('🕳️', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
             ctx.fillStyle = '#171522';
             ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
             ctx.fillStyle = '#000000';
             ctx.beginPath();
-            ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.35, 0, Math.PI * 2);
+            ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.45, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (dgGrid[ty][tx] === 5) {
           ctx.fillStyle = '#201c47';
           ctx.fillRect(tx * DG_TILE, ty * DG_TILE, DG_TILE, DG_TILE);
-          ctx.fillStyle = '#8a7f6b';
-          ctx.beginPath();
-          ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.38, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.font = `${Math.floor(DG_TILE * 1.0)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          //ctx.fillStyle = '#ffffff';
+          ctx.fillText('🗻', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
+          //ctx.fillStyle = '#8a7f6b';
+          //ctx.beginPath();
+          //ctx.arc((tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE, DG_TILE * 0.38, 0, Math.PI * 2);
+          //ctx.fill();
         }
       }
     }
 
-    ctx.font = `${Math.floor(DG_TILE * 1.1)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    dgHazards.forEach((type, key) => {
-      if (type !== 'lava') return;
-      if (dgFogOn && !dgVisible.has(key)) return;
-      const [ty, tx] = key.split(',').map(Number);
-      ctx.fillText('🔥', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
-    });
+    //ctx.font = `${Math.floor(DG_TILE * 1.1)}px sans-serif`;
+    //ctx.textAlign = 'center';
+    //ctx.textBaseline = 'middle';
+    //ctx.fillStyle = '#ffffff';
+    //dgHazards.forEach((type, key) => {
+    //  if (type !== 'lava') return;
+    //  if (dgFogOn && !dgVisible.has(key)) return;
+    //  const [ty, tx] = key.split(',').map(Number);
+    //  ctx.fillText('🔥', (tx + 0.5) * DG_TILE, (ty + 0.5) * DG_TILE);
+    //});
 
     const stairsKey = `${dgStairs.r},${dgStairs.c}`;
     if (!dgFogOn || dgVisible.has(stairsKey)) {
@@ -1985,7 +2003,7 @@ function initDungeonCrawl(container) {
     }
 
     if (tile === 5 && selectedShape !== 'triangle') {
-      dgStatus.textContent = 'A boulder blocks the way — only a Triangle hero can smash through it!';
+      dgStatus.textContent = 'A boulder blocks the way.';
       return;
     }
 
@@ -1995,7 +2013,7 @@ function initDungeonCrawl(container) {
       if (!immune) {
         dgPlayer = { ...dgStart };
         dgStatus.textContent = hazard === 'lava'
-          ? "You stepped into lava! Back to the start you go."
+          ? "You stepped into fire! Back to the start you go."
           : 'You fell into a pit! Back to the start you go.';
         dgDraw(canvas);
         return;
@@ -2013,7 +2031,7 @@ function initDungeonCrawl(container) {
       if (dgCurrentLevel >= dgTotalLevels) {
         dgOver = true;
         dgDraw(canvas);
-        dgStatus.textContent = `You found the treasure! 💰🎉 Your adventure is complete — all ${dgTotalLevels} level${dgTotalLevels > 1 ? 's' : ''} conquered!`;
+        dgStatus.textContent = `You found the treasure! 💰\nYour adventure is complete — all ${dgTotalLevels} level${dgTotalLevels > 1 ? 's' : ''} conquered!`;
       } else {
         dgCurrentLevel++;
         dgNewDungeon();
@@ -2109,7 +2127,7 @@ function initDungeonCrawl(container) {
 
     const detail = document.createElement('div');
     detail.className = 'dg-preview-detail';
-    detail.textContent = `${shapeMeta.desc} Passes through ${gateNames.join(' and ')} gates. Dungeon length: ${levelMeta.count} levels.`;
+    detail.textContent = `${shapeMeta.desc} Passes through ${gateNames.join(' and ')} gates. \nDungeon length: ${levelMeta.count} levels.`;
     summarySection.appendChild(detail);
 
     dgCurrentLevel = 1;
@@ -2460,6 +2478,11 @@ function initRoboRoute(container) {
   dpad.appendChild(leftBtn);
   dpad.appendChild(rightBtn);
   dpad.appendChild(downBtn);
+
+  const actionIndicator = document.createElement('div');
+  actionIndicator.className = 'action-indicator dpad-center';
+  dpad.appendChild(actionIndicator);
+
   panel.appendChild(dpad);
 
   // Directional mode only: picks whether the arrow buttons queue a Move
@@ -2469,7 +2492,7 @@ function initRoboRoute(container) {
   const actionRow = document.createElement('div');
   actionRow.className = 'chip-toggle';
   const actionModeBtns = {};
-  [['move', 'Move'], ['break', '💥 Break'], ['jump', '🦘 Jump']].forEach(([id, label]) => {
+  [['move', 'Move'], ['break', '💥 Break'], ['jump', '🦿 Jump']].forEach(([id, label]) => {
     const btn = makeChip(label, () => setActionMode(id));
     actionModeBtns[id] = btn;
     actionRow.appendChild(btn);
@@ -2479,11 +2502,11 @@ function initRoboRoute(container) {
   const advRow = document.createElement('div');
   advRow.className = 'chip-toggle';
   advRow.style.display = 'none';
-  const ccwBtn = makeChip('↺ Turn Left', () => addCommand({ type: 'turnCCW' }));
+  const ccwBtn = makeChip('↺ Counter-Clockwise', () => addCommand({ type: 'turnCCW' }));
   const fwdBtn = makeChip('⬆ Forward', () => addCommand({ type: 'forward' }));
-  const cwBtn = makeChip('↻ Turn Right', () => addCommand({ type: 'turnCW' }));
+  const cwBtn = makeChip('↻ Clockwise', () => addCommand({ type: 'turnCW' }));
   const breakBtn = makeChip('💥 Break', () => addCommand({ type: 'breakForward' }));
-  const jumpBtn = makeChip('🦘 Jump', () => addCommand({ type: 'jumpForward' }));
+  const jumpBtn = makeChip('🦿 Jump', () => addCommand({ type: 'jumpForward' }));
   advRow.appendChild(ccwBtn);
   advRow.appendChild(fwdBtn);
   advRow.appendChild(cwBtn);
@@ -2536,6 +2559,12 @@ function initRoboRoute(container) {
   function setActionMode(m) {
     actionMode = m;
     Object.entries(actionModeBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === m));
+    if (m === 'move') {
+      actionIndicator.style.display = 'none';
+    } else {
+      actionIndicator.style.display = 'flex';
+      actionIndicator.innerHTML = m === 'break' ? '💥' : '🦿';
+    }
   }
 
   function setCommandStyle(m) {
@@ -2641,7 +2670,7 @@ function initRoboRoute(container) {
     [actionModeBtns.jump, jumpBtn].forEach(btn => {
       if (!btn) return;
       btn.disabled = !available;
-      btn.textContent = jumpUsed ? '🦘 Jump (used)' : '🦘 Jump';
+      btn.textContent = jumpUsed ? '🦿 Jump (used)' : '🦿 Jump';
     });
     if (!available && actionMode === 'jump') setActionMode('move');
   }
@@ -2652,6 +2681,7 @@ function initRoboRoute(container) {
     queue.push(cmd);
     renderQueue();
     updateRunBtn();
+    if (cmd.type === 'break') setActionMode('move');
   }
 
   function undoCommand() {
@@ -2671,7 +2701,7 @@ function initRoboRoute(container) {
   function commandIcon(cmd) {
     if (cmd.type === 'move') return cmd.dy === -1 ? '↑' : cmd.dy === 1 ? '↓' : cmd.dx === -1 ? '←' : '→';
     if (cmd.type === 'break' || cmd.type === 'breakForward') return '💥';
-    if (cmd.type === 'jump' || cmd.type === 'jumpForward') return '🦘';
+    if (cmd.type === 'jump' || cmd.type === 'jumpForward') return '🦿';
     if (cmd.type === 'forward') return '⬆';
     if (cmd.type === 'turnCW') return '↻';
     return '↺';
@@ -2686,9 +2716,9 @@ function initRoboRoute(container) {
     if (cmd.type === 'break' || cmd.type === 'jump') {
       return cmd.dy === -1 ? '↑' : cmd.dy === 1 ? '↓' : cmd.dx === -1 ? '←' : '→';
     }
-    if (cmd.type === 'breakForward' || cmd.type === 'jumpForward') {
-      return RR_FACING_ARROW[facingAtThisPoint];
-    }
+    //if (cmd.type === 'breakForward' || cmd.type === 'jumpForward') {
+    //  return RR_FACING_ARROW[facingAtThisPoint];
+    //}
     return null;
   }
 
@@ -2809,7 +2839,7 @@ function initRoboRoute(container) {
     queueSlotEls.forEach(el => el.classList.remove('success', 'blocked'));
     if (botPos.r === target.r && botPos.c === target.c) {
       gameOver = true;
-      status.textContent = `You reached the flag in ${round} round${round > 1 ? 's' : ''}! 🎉`;
+      status.textContent = `🎉 You reached the flag in ${round} round${round > 1 ? 's' : ''}!`;
     } else {
       round++;
       queue = [];
@@ -2931,9 +2961,9 @@ function initRoboRoute(container) {
     gameOver = true;
     queueSlotEls.forEach(el => el.classList.remove('success', 'blocked', 'collision'));
     if (playerWon && computerWon) {
-      status.textContent = "It's a tie! You both reached the flag on the same move! 🤝";
+      status.textContent = "🤝 It's a tie! You both reached the flag on the same move!";
     } else if (playerWon) {
-      status.textContent = 'You win the race! 🎉';
+      status.textContent = '🎉 You win the race!';
     } else {
       status.textContent = 'The computer wins this race! Try again?';
     }
@@ -2989,7 +3019,8 @@ function initRoboRoute(container) {
           ctx.restore();
           ctx.fillStyle = '#050409';
           ctx.beginPath();
-          ctx.ellipse(x + cell * 0.5, y + cell * 0.5, cell * 0.34, cell * 0.27, 0, 0, Math.PI * 2);
+          //ctx.ellipse(x + cell * 0.5, y + cell * 0.5, cell * 0.34, cell * 0.27, 0, 0, Math.PI * 2);
+          ctx.arc(x + cell * 0.5, y + cell * 0.5, cell * 0.45, 0, Math.PI * 2);
           ctx.fill();
         } else {
           ctx.fillStyle = obstacles.has(key) ? '#3a3374' : '#201c47';
@@ -3036,6 +3067,332 @@ function initRoboRoute(container) {
     ctx.fill();
     ctx.restore();
   }
+}
+
+
+/* =========================================================
+   WHO ATE THE COOKIES?
+   Logic/detective game. Each game picks `n` features from
+   FEATURE_POOL; every suspect is one unique 3-feature
+   combination of those (n choose 3 = 10 / 20 / 35 suspects).
+   A random culprit is chosen, and each clue (earned by solving
+   a random puzzle) is a TRUE statement about the culprit.
+
+   HOW TO CUSTOMIZE
+   - FEATURE_POOL: add more { e: emoji, n: name with article }.
+   - CC_LEVELS: feature count, clue limit (escape meter), and
+     `pairs` = chance a clue is a trickier two-feature clue.
+   - CC_PUZZLES: add a puzzle with { title, help, run(body, done, say) }.
+   ========================================================= */
+const FEATURE_POOL = [
+  { e: '🧢', n: 'a cap' }, { e: '👓', n: 'glasses' }, { e: '🧸', n: 'a teddy bear' },
+  { e: '👜', n: 'a handbag' }, { e: '🎒', n: 'a backpack' }, { e: '🧣', n: 'a scarf' },
+  { e: '🎀', n: 'a bow' }, { e: '🧤', n: 'gloves' }, { e: '🔦', n: 'a flashlight' },
+  { e: '⌚', n: 'a watch' }, { e: '🎈', n: 'a balloon' }, { e: '☂️', n: 'an umbrella' },
+  { e: '🎧', n: 'headphones' }, { e: '🪁', n: 'a kite' }, { e: '🥾', n: 'boots' },
+];
+
+/* Suspects: { e: emoji, n: name starting with "the" }. Add as many as you like.
+   Hard mode needs 35 suspects; if the list is shorter, the rest become "Suspect 12" etc. */
+const SUSPECT_NAMES = [
+  { e: '👨‍🚀', n: 'the Astronaut' }, { e: '👨‍🚒', n: 'the Firefighter' }, { e: '👨‍🍳', n: 'the Chef' },
+  { e: '👨‍🔬', n: 'the Scientist' }, { e: '👩‍🌾', n: 'the Farmer' }, { e: '👩‍🎨', n: 'the Artist' },
+  { e: '👨‍✈️', n: 'the Pilot' }, { e: '👩‍⚕️', n: 'the Doctor' }, { e: '👨‍💼', n: 'the Manager' },
+  { e: '👨‍🔧', n: 'the Mechanic' }, { e: '🤴', n: 'the Prince' }, { e: '👸', n: 'the Princess' },
+  { e: '👮', n: 'the Police Officer' }, { e: '🧙', n: 'the Wizard' }, { e: '🐶', n: 'the Dog' },
+  { e: '🐵', n: 'the Monkey' }, { e: '🦝', n: 'the Raccoon' }, { e: '🦸', n: 'the Superhero' },
+  { e: '🎅', n: 'Santa' }, { e: '🤠', n: 'the Cowboy' }, { e: '👷', n: 'the Builder' },
+  { e: '💂', n: 'the Royal Guard' }, { e: '🐷', n: 'the Pig' }, { e: '🤡', n: 'the Clown' },
+  { e: '👴', n: 'Grandpa' }, { e: '👵', n: 'Grandma' }, { e: '🐭', n: 'the Mouse' },
+  { e: '🤖', n: 'the Robot' }, { e: '👽', n: 'the Alien' }, { e: '🐱', n: 'the Cat' },
+  { e: '🐲', n: 'the Dragon' }, { e: '🦄', n: 'the Unicorn' }, { e: '👩', n: 'Mom' },
+  { e: '🧔', n: 'Dad' }, { e: '👶', n: 'the Baby' },
+];
+
+// limit = guess limit until thief gets away
+const CC_LEVELS = {
+  easy:   { label: 'Easy',   n: 5, limit: 6,  pairs: 0 },
+  medium: { label: 'Medium', n: 6, limit: 6,  pairs: 0.5 },
+  hard:   { label: 'Hard',   n: 7, limit: 6, pairs: 0.75 },
+};
+
+function ccShuffle(a) {
+  a = a.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const ccPick = a => a[Math.floor(Math.random() * a.length)];
+
+/* ---------- Puzzles: each calls done() when solved ---------- */
+const CC_PUZZLES = [
+  {
+    title: '🔍 Fingerprint Match',
+    help: 'Which fingerprint is the same as the top one?',
+    run(body, done, say) {
+      const svg = p => {
+        let s = '<svg viewBox="0 0 100 100" class="cc-print">';
+        p.forEach((r, i) => {
+          const rad = 7 + i * 7, C = 2 * Math.PI * rad;
+          s += `<circle cx="50" cy="50" r="${rad}" fill="none" stroke="#fdfbf7" stroke-width="3.5" stroke-dasharray="${C * (1 - r.g)} ${C * r.g}" transform="rotate(${r.a} 50 50)"/>`;
+        });
+        return s + '</svg>';
+      };
+      const target = Array.from({ length: 6 }, () => ({ g: 0.2 + Math.random() * 0.12, a: Math.random() * 360 }));
+      const right = Math.floor(Math.random() * 6);
+      const opts = Array.from({ length: 6 }, (_, k) => {
+        if (k === right) return target;
+        const c = target.map(r => ({ ...r }));
+        ccShuffle([0, 1, 2, 3, 4, 5]).slice(0, 3).forEach(i => { c[i].a = (c[i].a + 90 + Math.random() * 180) % 360; });
+        return c;
+      });
+      const top = document.createElement('div');
+      top.style.width = '55%'; top.innerHTML = svg(target);
+      const grid = document.createElement('div'); grid.className = 'cc-opts';
+      opts.forEach((p, k) => {
+        const b = document.createElement('button'); b.className = 'cc-opt'; b.innerHTML = svg(p);
+        b.onclick = () => { if (k === right) { say('You got it! 🎉'); done(); } else say('Not that one. Try again!'); };
+        grid.appendChild(b);
+      });
+      body.append(top, grid);
+    },
+  },
+  {
+    title: '👀 Spot the Difference',
+    help: 'Find 3 things that are different. Tap them!',
+    run(body, done, say, level) {
+      const SCENE = ['🌳', '🏠', '🐶', '🐱', '⚽', '🌻', '🚗', '🎈', '🍎', '⭐', '🦋', '🐟', '🌈', '🍪'];
+      const N = 4 * ({ easy: 3, medium: 4, hard: 5 }[level] || 3);   // 4 columns x 3/4/5 rows
+      const A = Array.from({ length: N }, () => ccPick(SCENE));
+      const diffs = ccShuffle([...Array(N).keys()]).slice(0, 3);
+      const B = A.map((x, i) => diffs.includes(i) ? ccPick(SCENE.filter(s => s !== x)) : x);
+      const found = new Set(), cells = [[], []];
+      const pair = document.createElement('div'); pair.className = 'cc-pair';
+      [A, B].forEach((list, side) => {
+        const sc = document.createElement('div'); sc.className = 'cc-scene';
+        list.forEach((em, i) => {
+          const c = document.createElement('button'); c.className = 'cc-cell'; c.textContent = em;
+          c.onclick = () => {
+            if (!diffs.includes(i)) return say('Not different. Keep looking!');
+            found.add(i); cells[0][i].classList.add('found'); cells[1][i].classList.add('found');
+            say(`Found ${found.size} of 3`);
+            if (found.size === 3) { say('You found them all! 🎉'); done(); }
+          };
+          cells[side].push(c); sc.appendChild(c);
+        });
+        pair.appendChild(sc);
+      });
+      body.appendChild(pair);
+    },
+  },
+  {
+    title: '👣 Footprint Tracker',
+    help: 'Follow the pattern. Which shoe print comes next?',
+    run(body, done, say) {
+      const SHOES = ['👟', '👠', '👞', '🥿', '👡', '👢'];
+      const s = ccShuffle(SHOES);
+      const unit = Math.random() < 0.5 ? [s[0], s[1]] : (Math.random() < 0.5 ? [s[0], s[1], s[2]] : [s[0], s[0], s[1]]);
+      const full = Array.from({ length: 7 }, (_, i) => unit[i % unit.length]);
+      const answer = full[6];
+      const trail = document.createElement('div'); trail.className = 'cc-trail';
+      full.slice(0, 6).forEach(x => { const p = document.createElement('span'); p.className = 'p'; p.textContent = x; trail.appendChild(p); });
+      const q = document.createElement('span'); q.className = 'q'; q.textContent = '?'; trail.appendChild(q);
+      const row = document.createElement('div'); row.className = 'cc-trail';
+      const choices = ccShuffle([answer, ...ccShuffle(SHOES.filter(x => x !== answer)).slice(0, 3)]);
+      choices.forEach(x => {
+        const b = document.createElement('button'); b.className = 'cc-shoe'; b.textContent = x;
+        b.onclick = () => { if (x === answer) { q.textContent = x; q.className = 'p'; say('Right! 🎉'); done(); } else say('Not that one. Try again!'); };
+        row.appendChild(b);
+      });
+      body.append(trail, row);
+    },
+  },
+  {
+    title: '🧩 Color Slide',
+    help: 'Slide the tiles so the middle matches the picture!',
+    run(body, done, say, level) {
+      // N = board size, K = size of the middle target, cols x per = tiles, moves = how much the board is mixed up
+      const cfg = {
+        easy:   { N: 4, K: 2, cols: 5, per: 3, moves: 40 },
+        medium: { N: 5, K: 3, cols: 6, per: 4, moves: 60 },
+        hard:   { N: 5, K: 3, cols: 6, per: 4, moves: 120 },
+      }[level] || { N: 4, K: 2, cols: 5, per: 3, moves: 40 };
+      const { N, K, cols, per, moves } = cfg;
+      const COLORS = ['#ff6b6a', '#4fc3f7', '#3ddc97', '#ffc93c', '#b673f5', '#ff9f4a'];
+      const SYMS = ['●', '▲', '■', '★', '◆', '♥'];   // shapes help if colors are hard to tell apart
+      const bag = ccShuffle(Array.from({ length: cols }, (_, c) => c).flatMap(c => Array(per).fill(c)));
+      const target = bag.slice(0, K * K);
+      const inner = [], ring = [];
+      for (let i = 0; i < N * N; i++) { const r = Math.floor(i / N), c = i % N; (r >= 1 && r <= K && c >= 1 && c <= K ? inner : ring).push(i); }
+      const t = Array(N * N).fill(-1);                                         // -1 = empty space
+      inner.forEach((cell, k) => { t[cell] = target[k]; });
+      const rest = ccShuffle(bag.slice(K * K)), gap = ccPick(ring);
+      let r = 0; ring.forEach(cell => { if (cell !== gap) t[cell] = rest[r++]; });
+      const solved = () => inner.every((cell, k) => t[cell] === target[k]);
+      const nbrs = i => { const o = [], row = Math.floor(i / N), col = i % N; if (row > 0) o.push(i - N); if (row < N - 1) o.push(i + N); if (col > 0) o.push(i - 1); if (col < N - 1) o.push(i + 1); return o; };
+      do {                                                                     // mix by real slides, so it is always solvable
+        let last = -1;
+        for (let k = 0; k < moves; k++) {
+          const z = t.indexOf(-1), n = ccPick(nbrs(z).filter(x => x !== last));
+          [t[z], t[n]] = [t[n], t[z]]; last = z;
+        }
+      } while (solved());
+      const mini = document.createElement('div');
+      mini.innerHTML = `<div style="text-align:center;font-weight:800;font-size:13px">Make this:</div><div class="cc-slide cc-mini" style="grid-template-columns:repeat(${K},30px)">` +
+        target.map(v => `<div class="cc-tile" style="background:${COLORS[v]}">${SYMS[v]}</div>`).join('') + '</div>';
+      const grid = document.createElement('div'); grid.className = 'cc-slide'; grid.style.gridTemplateColumns = `repeat(${N},58px)`;
+      const draw = () => {
+        grid.innerHTML = '';
+        t.forEach((v, i) => {
+          const b = document.createElement('button');
+          b.className = 'cc-tile' + (v < 0 ? ' blank' : '') + (inner.includes(i) ? ' in' : '');
+          if (v >= 0) { b.style.background = COLORS[v]; b.textContent = SYMS[v]; }
+          b.onclick = () => {
+            const z = t.indexOf(-1), zr = Math.floor(z / N), zc = z % N, row = Math.floor(i / N), col = i % N;
+            if (i === z || (zr !== row && zc !== col)) return;                 // tap a tile in line with the gap to slide it (and any tiles between)
+            const step = zr === row ? (col > zc ? 1 : -1) : (row > zr ? N : -N);
+            for (let p = z; p !== i; p += step) t[p] = t[p + step];
+            t[i] = -1; draw();
+            if (solved()) { say('You did it! 🎉'); done(); }
+          };
+          grid.appendChild(b);
+        });
+      };
+      draw(); body.append(mini, grid);
+    },
+  },
+];
+
+/* ---------- Game ---------- */
+function initCookieCaper(container) {
+  let level = 'easy', feats, suspects, culprit, clues, used, out, over;
+
+  function newGame() {
+    const L = CC_LEVELS[level];
+    feats = ccShuffle(FEATURE_POOL).slice(0, L.n);
+    suspects = [];
+    for (let a = 0; a < L.n; a++) for (let b = a + 1; b < L.n; b++) for (let c = b + 1; c < L.n; c++) suspects.push({ f: [a, b, c] });
+    suspects = ccShuffle(suspects);
+    const who = ccShuffle(SUSPECT_NAMES);
+    suspects.forEach((s, i) => { s.id = i + 1; s.who = who[i] || { e: '👤', n: `Suspect ${i + 1}` }; });
+    culprit = ccPick(suspects);
+    clues = []; used = 0; out = new Set(); over = false;
+    render();
+  }
+
+  // a clue = { fs: [feature indexes], need: how many of them the thief has }
+  const matches = (clue, s) => clue.fs.filter(f => s.f.includes(f)).length === clue.need;
+
+  function makeClue() {
+    const L = CC_LEVELS[level];
+    const left = suspects.filter(s => clues.every(c => matches(c, s)));
+    const build = pair => {
+      const fs = pair ? ccShuffle([...Array(feats.length).keys()]).slice(0, 2) : [ccPick([...Array(feats.length).keys()])];
+      return { fs, need: fs.filter(f => culprit.f.includes(f)).length };
+    };
+    for (let t = 0; t < 80; t++) {
+      const c = build(Math.random() < L.pairs);
+      if (left.filter(s => matches(c, s)).length < left.length) return c;   // always teaches something new
+    }
+    return build(false);
+  }
+
+  const lab = i => `${feats[i].e} ${feats[i].n}`;
+  function clueText(c) {
+    if (c.fs.length === 1) return c.need ? `The thief has ${lab(c.fs[0])}.` : `The thief does NOT have ${lab(c.fs[0])}.`;
+    const [a, b] = c.fs;
+    if (c.need === 2) return `The thief has BOTH ${lab(a)} and ${lab(b)}.`;
+    if (c.need === 1) return `The thief has ONLY ONE of these: ${lab(a)} or ${lab(b)}.`;
+    return `The thief has NEITHER ${lab(a)} nor ${lab(b)}.`;
+  }
+
+  function render() {
+    const L = CC_LEVELS[level];
+    container.innerHTML = '';
+    const chips = document.createElement('div'); chips.className = 'chip-toggle';
+    Object.keys(CC_LEVELS).forEach(k => {
+      const b = document.createElement('button'); b.className = 'chip-btn' + (k === level ? ' active' : '');
+      b.textContent = `${CC_LEVELS[k].label} (${CC_LEVELS[k].n} things)`;
+      b.onclick = () => { level = k; newGame(); };
+      chips.appendChild(b);
+    });
+    const panel = document.createElement('div'); panel.className = 'game-panel';
+    const left = L.limit - used;
+    panel.innerHTML = `
+      <div class="cc-wrap">
+        <div style="text-align:center;font-weight:800;font-size:17px">Who ate the cookies? 🍪</div>
+        <div class="cc-meter">🏃 Thief gets away: ${left} clue${left === 1 ? '' : 's'} left
+          <div class="cc-track">${Array.from({ length: L.limit }, (_, i) => `<div class="cc-step ${i < used ? 'on' : ''}">${i === L.limit - 1 ? '🚪' : ''}</div>`).join('')}</div>
+        </div>
+        <div style="text-align:center"><button class="cc-big" id="cc-find" ${left <= 0 || over ? 'disabled' : ''}>🔎 Find a clue</button></div>
+        ${left <= 0 && !over ? '<div class="cc-note">The thief is at the door! Accuse now!</div>' : ''}
+        <div class="cc-clues">${clues.map((c, i) => `<div class="cc-clue">Clue ${i + 1}: ${clueText(c)}</div>`).join('')}</div>
+        <div class="cc-note" style="color:var(--cream-dim);font-size:13px">Tap a suspect to cross them off. Tap again to bring them back.</div>
+        <div class="cc-grid">${suspects.map(s => `
+          <div class="cc-card ${out.has(s.id) ? 'out' : ''}" data-id="${s.id}">
+            <div class="cc-who">${s.who.e}</div>
+            <div class="cc-num">${s.who.n}</div>
+            <div class="cc-emo">${s.f.map(i => feats[i].e).join('')}</div>
+            <div>&nbsp;</div>
+            <button class="cc-acc" data-acc="${s.id}">Accuse!</button>
+          </div>`).join('')}</div>
+      </div>`;
+    // this was near the top <div class="cc-legend">${feats.map(f => `<span>${f.e} ${f.n}</span>`).join('')}</div>
+    container.append(chips, panel);
+
+    panel.querySelector('#cc-find').onclick = findClue;
+    panel.querySelectorAll('.cc-card').forEach(card => {
+      card.onclick = e => {
+        if (over) return;
+        const id = +card.dataset.id;
+        if (e.target.dataset.acc) return accuse(id);
+        out.has(id) ? out.delete(id) : out.add(id);
+        card.classList.toggle('out');
+      };
+    });
+  }
+
+  function findClue() {
+    if (over || used >= CC_LEVELS[level].limit) return;
+    const p = ccPick(CC_PUZZLES);
+    const ov = document.createElement('div'); ov.className = 'cc-overlay';
+    ov.innerHTML = `<div class="cc-pz"><div class="cc-pz-title">${p.title}</div><div class="cc-pz-help">${p.help}</div><div class="cc-pz-body"></div><button class="cc-giveup">Give up (thief gets 1 step closer)</button></div>`;
+    document.body.appendChild(ov);
+    const help = ov.querySelector('.cc-pz-help'), giveUp = ov.querySelector('.cc-giveup');
+    let finished = false;
+    giveUp.onclick = async () => {
+      if (finished) return;
+      const pick = await showMessageBox('Give up on this clue?\nThe thief gets 1 step closer to escaping!', ['Give up', 'Keep trying']);
+      if (pick !== 0 || finished) return;
+      finished = true; ov.remove(); used++; render();
+    };
+    p.run(ov.querySelector('.cc-pz-body'), async () => {
+      if (finished) return;
+      finished = true; giveUp.style.visibility = 'hidden';
+      await new Promise(r => setTimeout(r, 800));
+      ov.remove();
+      const c = makeClue();
+      clues.push(c); used++;
+      render();
+      await showMessageBox(`🔎 New clue!\n\n${clueText(c)}`, ['OK']);
+    }, msg => { help.textContent = msg; }, level);
+  }
+
+  async function accuse(id) {
+    const s = suspects.find(x => x.id === id);
+    const pick = await showMessageBox(`Accuse ${s.who.e} ${s.who.n}?`, ['Yes, accuse!', 'Not yet']);
+    if (pick !== 0) return;
+    over = true; render();
+    const emo = culprit.f.map(i => feats[i].e).join(' ');
+    const again = await showMessageBox(
+      s === culprit
+        ? `🎉 You solved it! 🎉\n\nYou caught the cookie thief:\n${s.who.e} ${s.who.n}!`
+        : `Oh no! That was not the thief.\n\nThe real thief ran away with the cookies! 🏃🍪\n\nIt was ${culprit.who.e} ${culprit.who.n}: ${emo}`,
+      ['Play again', 'Stay here']);
+    if (again === 0) newGame();
+  }
+
+  newGame();
+  return function cleanup() { document.querySelectorAll('.cc-overlay').forEach(o => o.remove()); };
 }
 
 

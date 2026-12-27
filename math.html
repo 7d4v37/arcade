@@ -32,6 +32,7 @@ const GAMES = [
   { id: 'ticktock',     name: 'Tick Tock',        icon: '🕐',  color: 'sky', ready: true, init: initTellTime },
   { id: 'fracfrenzy',   name: 'Fraction Frenzy',  icon: '🍕',  color: 'grape',     ready: true, init: initFractions },
   { id: 'subitize',     name: 'Subitize',         icon: '🔢',  color: 'coral',      ready: true, init: initSubitize },
+  { id: 'mathninjas',   name: 'Math Ninjas',      icon: '🌟',  color: 'tangerine',     ready: true, init: initMathNinjas },
 ];
 
 
@@ -598,7 +599,7 @@ function initNumberGarden(container) {
     btn.className = 'ng-slot';
     if (!answered && slotIndex === activeSlotIndex) btn.classList.add('active');
     if (answered) btn.classList.add(lastCheckCorrect ? 'correct' : 'wrong');
-    btn.textContent = slot.value !== '' ? slot.value : '▢';
+    btn.textContent = slot.value !== '' ? slot.value : '';
     btn.disabled = answered;
     btn.addEventListener('click', () => {
       if (answered) return;
@@ -621,7 +622,7 @@ function initNumberGarden(container) {
       const slotCorrect = lastCheckCorrect || slot.value === problem.trueOps[slotIndex];
       btn.classList.add(slotCorrect ? 'correct' : 'wrong');
     }
-    btn.textContent = slot.value !== '' ? slot.value : '▢';
+    btn.textContent = slot.value !== '' ? slot.value : '';
     btn.disabled = answered;
     btn.addEventListener('click', () => {
       if (answered) return;
@@ -686,7 +687,7 @@ function initNumberGarden(container) {
     box.appendChild(hr);
 
     const rowR = document.createElement('div');
-    rowR.className = 'ng-stack-row';
+    rowR.className = 'ng-stack-row ng-stack-result-shift';
     rowR.appendChild(resultPiece());
     box.appendChild(rowR);
 
@@ -953,7 +954,7 @@ function initTellTime(container) {
 
   function buildMathQuestion(inc) {
     const total = randomTime(inc);
-    const pool = mathOffsetPool(inc);
+    const pool = mathOffsetPool(inc===1 ? 5 : inc);
     const offsetMinutes = pick(pool);
     const isFuture = Math.random() < 0.5;
     const answerTotal = mod1440(total + (isFuture ? offsetMinutes : -offsetMinutes));
@@ -1117,7 +1118,7 @@ function initTellTime(container) {
     return `
       <div class="game-panel tt-question-panel">
         <div class="tt-instructions tt-math-prompt">${promptText}</div>
-        <button class="chip-btn" data-action="tt-toggle-ref-clock">${mathClockVisible ? '🙈 Hide clock' : '👁 Show clock'}</button>
+        <button class="chip-btn" data-action="tt-toggle-ref-clock">${mathClockVisible ? '🚫 Hide clock' : '🕐 Show clock'}</button>
         ${mathClockVisible ? `<div class="tt-clock-display">${clockFaceSVG(q.total, 140)}</div>` : ''}
         <div class="tt-time-choice-grid">${choicesHtml}</div>
       </div>
@@ -1263,17 +1264,28 @@ const FRACTION_SKILLS = [
 // so no custom rendering is needed to show "purple hearts among hearts".
 const FRAC_IDENTIFY_FAMILIES = [
   { targetName: 'purple hearts', totalName: 'hearts',  target: '💜', others: ['❤️', '🧡', '💛', '💚', '💙'] },
-  { targetName: 'pigs',          totalName: 'animals',  target: '🐷', others: ['🐮', '🐔', '🐑', '🐰'] },
-  { targetName: 'cats',          totalName: 'animals',  target: '🐱', others: ['🐶', '🐭', '🐹', '🐻'] },
-  { targetName: 'blue squares',  totalName: 'squares',  target: '🟦', others: ['🟥', '🟩', '🟨', '🟪'] },
+  { targetName: 'blue hearts',   totalName: 'hearts',  target: '💙', others: ['❤️', '🧡', '💛', '💚', '💜'] },
+  { targetName: 'green hearts',  totalName: 'hearts',  target: '💚', others: ['❤️', '🧡', '💛', '💙', '💜'] },
+  { targetName: 'yellow hearts', totalName: 'hearts',  target: '💛', others: ['❤️', '🧡', '💙', '💚', '💜'] },
+  { targetName: 'orange hearts', totalName: 'hearts',  target: '🧡', others: ['❤️', '💙', '💛', '💚', '💜'] },
+  { targetName: 'red hearts',    totalName: 'hearts',  target: '❤️', others: ['💙', '🧡', '💛', '💚', '💜'] },
+  { targetName: 'pigs',          totalName: 'animals', target: '🐷', others: ['🐮', '🐔', '🐑', '🐴'] },
+  { targetName: 'cows',          totalName: 'animals', target: '🐮', others: ['🐷', '🐔', '🐑', '🐴'] },
+  { targetName: 'chickens',      totalName: 'animals', target: '🐔', others: ['🐮', '🐷', '🐑', '🐴'] },
+  { targetName: 'sheep',         totalName: 'animals', target: '🐑', others: ['🐮', '🐔', '🐷', '🐴'] },
+  { targetName: 'horses',        totalName: 'animals', target: '🐴', others: ['🐮', '🐔', '🐑', '🐷'] },
+  { targetName: 'cats',          totalName: 'animals', target: '🐱', others: ['🐶', '🐭', '🐢', '🐰'] },
+  { targetName: 'dogs',          totalName: 'animals', target: '🐶', others: ['🐱', '🐭', '🐢', '🐰'] },
+  { targetName: 'mice',          totalName: 'animals', target: '🐭', others: ['🐶', '🐱', '🐢', '🐰'] },
+  { targetName: 'turtles',       totalName: 'animals', target: '🐢', others: ['🐶', '🐭', '🐱', '🐰'] },
+  { targetName: 'rabbits',       totalName: 'animals', target: '🐰', others: ['🐶', '🐭', '🐢', '🐱'] },
 ];
 
 // "Select" groups: one uniform icon shown empty/filled, clicked to toggle.
 const FRAC_SELECT_ICON_PAIRS = [
-  { empty: '🤍', filled: '❤️', name: 'hearts' },
+  { empty: '🤍', filled: '♥️', name: 'hearts' },
   { empty: '⚪', filled: '🔵', name: 'circles' },
   { empty: '⬜', filled: '🟩', name: 'squares' },
-  { empty: '☆', filled: '⭐', name: 'stars' },
 ];
 
 // XP meter for Practice mode. Correct answers push xp up toward METER_MAX,
@@ -1286,16 +1298,23 @@ const FRAC_SELECT_ICON_PAIRS = [
 // ascending, with one entry at xp:0 for the neutral starting face.
 const FRAC_XP_GAIN_CORRECT = 25;
 const FRAC_XP_LOSS_WRONG = 20;
-const FRAC_XP_METER_MAX = 100;
-const FRAC_XP_METER_MIN = -100;
+const FRAC_XP_METER_MAX = 140;
+const FRAC_XP_METER_MIN = -90;
 const FRAC_MOOD_FACES = [
-  { xp: -100, emoji: '😭' },
-  { xp: -50,  emoji: '😟' },
-  { xp: -20,  emoji: '😕' },
-  { xp: 0,    emoji: '😐' },
-  { xp: 20,   emoji: '🙂' },
-  { xp: 50,   emoji: '😄' },
-  { xp: 80,   emoji: '🤩' },
+  { xp: -90, emoji: '😭' },
+  { xp: -80, emoji: '😢' },
+  { xp: -70, emoji: '🥺' },
+  { xp: -60, emoji: '😞' },
+  { xp: -50, emoji: '😟' },
+  { xp: -40, emoji: '😒' },
+  { xp: -30, emoji: '🙁' },
+  { xp: -20, emoji: '😕' },
+  { xp: -10, emoji: '😐' },
+  { xp: 0,   emoji: '🙂' },
+  { xp: 20,  emoji: '😀' },
+  { xp: 50,  emoji: '😄' },
+  { xp: 90,  emoji: '😆' },
+  { xp: 140, emoji: '🤩' },
 ];
 
 function initFractions(container) {
@@ -1466,9 +1485,9 @@ function initFractions(container) {
       <div class="tt-wrap">
         <div class="game-panel tt-settings-panel">
           <div class="tt-title">🍕 Fraction Frenzy</div>
-          <div class="tt-settings-desc">Practice representing, comparing, and adding/subtracting fractions!</div>
+          <button class="chip-btn" data-action="fr-learning-start">📖 Learning Mode (sandbox)</button>
           <div class="tt-settings-section">
-            <div class="tt-settings-label">Difficulty (denominators used)</div>
+            <div class="tt-settings-label">Difficulty</div>
             <div class="chip-toggle">
               ${Object.entries(FRAC_DIFFICULTY).map(([id, cfg]) => `<button class="chip-btn ${difficulty === id ? 'active' : ''}" data-action="fr-set-difficulty" data-difficulty="${id}">${cfg.label}</button>`).join('')}
             </div>
@@ -1485,7 +1504,6 @@ function initFractions(container) {
             </div>
           </div>
           <button class="primary-btn" data-action="fr-start">Start Practice</button>
-          <button class="chip-btn" data-action="fr-learning-start">🔬 Learning Mode (sandbox)</button>
         </div>
       </div>
     `;
@@ -1521,6 +1539,7 @@ function initFractions(container) {
     if (q.percentMode) {
       const pctOptions = Array.from({ length: 21 }, (_, i) => i * 5);
       const selPct = q.selPct !== undefined ? q.selPct : 0;
+      q.selPct = selPct;
       answerHtml = `
         <div class="tt-dropdown-row">
           <select class="tt-select" data-action="fr-identify-pct" ${feedback ? 'disabled' : ''}>
@@ -1532,7 +1551,9 @@ function initFractions(container) {
       const numOptions = Array.from({ length: FRAC_VISUAL_MAX_DENOM + 1 }, (_, i) => i);
       const denomOptions = FRAC_DIFFICULTY[difficulty].denominators.filter(d => d <= FRAC_VISUAL_MAX_DENOM);
       const selNum = q.selNum !== undefined ? q.selNum : 0;
+      q.selNum = selNum;
       const selDenom = q.selDenom !== undefined ? q.selDenom : denomOptions[0];
+      q.selDenom = selDenom;
       answerHtml = `
         <div class="tt-dropdown-row">
           <select class="tt-select" data-action="fr-identify-num" ${feedback ? 'disabled' : ''}>
@@ -1607,7 +1628,9 @@ function initFractions(container) {
       const wholeOptions = Array.from({ length: 7 }, (_, i) => i);
       const numOptions = Array.from({ length: q.d + 1 }, (_, i) => i);
       const selWhole = q.selWhole !== undefined ? q.selWhole : 0;
+      q.selWhole = selWhole;
       const selN = q.selN !== undefined ? q.selN : 0;
+      q.selN = selN;
       const isCorrect = feedback && isAddSubCorrect(q);
       return `
         <div class="game-panel tt-question-panel">
@@ -1630,6 +1653,7 @@ function initFractions(container) {
     }
     const numOptions = Array.from({ length: q.d + 1 }, (_, i) => i);
     const selN = q.selN !== undefined ? q.selN : 0;
+    q.selN = selN;
     const isCorrect = feedback && isAddSubCorrect(q);
     return `
       <div class="game-panel tt-question-panel">
@@ -1678,7 +1702,7 @@ function initFractions(container) {
     return `
       <div class="tt-wrap">
         <div class="tt-topbar">
-          <div class="tt-diff-badge">🔬 Learning Mode</div>
+          <div class="tt-diff-badge">📖 Learning Mode</div>
           <button class="chip-btn" data-action="fr-settings">⚙ Settings</button>
         </div>
         <div class="game-panel tt-question-panel">
@@ -1691,9 +1715,8 @@ function initFractions(container) {
           </div>
           ${gridHtml}
           <div class="fr-learn-readout">
-            <div class="fr-learn-frac">${selectedCount}/${learnTotal}</div>
+            <div class="fr-learn-frac">${selectedCount}/${learnTotal}<span class="fr-learn-pct">= ${pctDisplay}%</span></div>
             ${showReduced ? `<div class="fr-learn-sub">= ${reduced.n}/${reduced.d} in lowest terms</div>` : ''}
-            <div class="fr-learn-sub">= ${pctDisplay}%</div>
           </div>
         </div>
       </div>
@@ -1813,7 +1836,7 @@ function initFractions(container) {
    player picks the matching number from a button row; timer
    runs from the moment the icons appear until a correct pick.
    ========================================================= */
-const SB_ICONS = ['⭐', '🔴', '❤️', '🍎', '🔵', '🟢', '⚫', '🟡'];
+const SB_ICONS = ['♥️', '🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '⚫', '⚪', '✏️', '📔', '🧸', '🎃', '🏆', '⚽', '🍦', '🍩', '🍎', '⭐', '🌻', '🦋', '🐟'];
 const SB_DIFFICULTY = { easy: 6, medium: 10, hard: 15 };
 const SB_DICE_LAYOUT = {
   1: [[1, 1]],
@@ -1958,6 +1981,484 @@ function initSubitize(container) {
 
   setDifficulty('easy');
   updateStats();
+}
+
+
+/* =========================================================
+   MATH NINJAS
+   Head-to-head flash-card arithmetic for two players on one
+   keyboard. Player 1 uses W/A/S/D, Player 2 uses the arrow
+   keys. The answer choices are laid out like those keys
+   (inverted-T), and both players see the same arrangement.
+
+   - First correct answer: +1 star
+   - Wrong answer: -1 star (never below 0) and that player is
+     locked out for the rest of the question
+   - If both players miss, the answer is revealed and play moves on
+   - First to the target number of stars wins
+
+   Grades/operators follow Number Garden's, but numbers come from
+   MN_CONFIG (all operands and answers are 3 digits or fewer).
+   ========================================================= */
+
+const MN_NAMES = { p1: 'Player 1', p2: 'Player 2' };
+const MN_POS_ORDER = ['up', 'left', 'down', 'right'];
+// Which pad positions are used for 2, 3 and 4 answers
+const MN_POSITIONS = {
+  2: ['left', 'right'],
+  3: ['up', 'left', 'right'],
+  4: ['up', 'left', 'down', 'right'],
+};
+// Physical key codes (layout-independent, so WASD works on AZERTY etc.)
+const MN_KEYS = {
+  p1: { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' },
+  p2: { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' },
+};
+const MN_KEY_LABELS = {
+  p1: { up: 'W', left: 'A', down: 'S', right: 'D' },
+  p2: { up: '↑', left: '←', down: '↓', right: '→' },
+};
+
+// Math Ninjas uses its own, smaller number ranges (Number Garden's are meant for
+// working a problem out on paper). Every operand and answer stays at 3 digits or fewer
+// so the answers fit on the key tiles and can be done quickly in your head.
+const MN_MAX_ANSWER = 999;
+const MN_CONFIG = {
+  kindergarten: { ops: ['+', '-'], sumCap: 10 },
+  grade1:       { ops: ['+', '-'], sumCap: 20 },
+  grade2:       { ops: ['+', '-'], asMin: 10,  asMax: 89 },
+  grade3:       { ops: ['+', '-', '×', '÷'], asMin: 20,  asMax: 200, mulA: [2, 10],  mulB: [2, 10], divD: [2, 10], divQ: [2, 10] },
+  grade4:       { ops: ['+', '-', '×', '÷'], asMin: 50,  asMax: 400, mulA: [11, 25], mulB: [2, 9],  divD: [2, 9],  divQ: [10, 40] },
+  grade5:       { ops: ['+', '-', '×', '÷'], asMin: 100, asMax: 499, mulA: [11, 35], mulB: [6, 25], divD: [6, 20], divQ: [11, 45] },
+};
+
+function mnGenFact(grade, opsPool) {
+  const cfg = MN_CONFIG[grade];
+  const pool = (opsPool && opsPool.length) ? opsPool : cfg.ops;
+  const op = pool[Math.floor(Math.random() * pool.length)];
+  if (op === '+') {
+    if (cfg.sumCap != null) {
+      const a = ngRandInt(0, cfg.sumCap);
+      const b = ngRandInt(0, cfg.sumCap - a);
+      return { a, b, op, result: a + b };
+    }
+    const a = ngRandInt(cfg.asMin, cfg.asMax), b = ngRandInt(cfg.asMin, cfg.asMax);
+    return { a, b, op, result: a + b };
+  }
+  if (op === '-') {
+    if (cfg.sumCap != null) {
+      const a = ngRandInt(0, cfg.sumCap);
+      const b = ngRandInt(0, a);
+      return { a, b, op, result: a - b };
+    }
+    let a = ngRandInt(cfg.asMin, cfg.asMax), b = ngRandInt(cfg.asMin, cfg.asMax);
+    if (b > a) { const t = a; a = b; b = t; }
+    return { a, b, op, result: a - b };
+  }
+  if (op === '×') {
+    const a = ngRandInt(cfg.mulA[0], cfg.mulA[1]), b = ngRandInt(cfg.mulB[0], cfg.mulB[1]);
+    return { a, b, op, result: a * b };
+  }
+  // division: built from a divisor and a quotient so it is always exact
+  const divisor = ngRandInt(cfg.divD[0], cfg.divD[1]);
+  const quotient = ngRandInt(cfg.divQ[0], cfg.divQ[1]);
+  return { a: divisor * quotient, b: divisor, op, result: quotient };
+}
+
+function mnShuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Builds `count` answer choices: the right answer plus plausible near-misses
+// (off by a little, or the result of using a different operator).
+function mnMakeChoices(fact, count) {
+  const r = fact.result;
+  const used = new Set([r]);
+  const picks = [];
+  const take = v => {
+    if (Number.isInteger(v) && v >= 0 && v <= MN_MAX_ANSWER && !used.has(v) && picks.length < count - 1) {
+      used.add(v);
+      picks.push(v);
+      return true;
+    }
+    return false;
+  };
+
+  // One "used the wrong operator" slip when there's room for it
+  if (count >= 3) {
+    const other = [fact.a + fact.b, fact.a - fact.b, fact.a * fact.b];
+    if (fact.b !== 0 && fact.a % fact.b === 0) other.push(fact.a / fact.b);
+    mnShuffle(other).some(take);
+  }
+
+  // Near misses
+  const offsets = [1, 2, 3, 5, 10];
+  if (r >= 50) offsets.push(20, 100);
+  const near = [];
+  offsets.forEach(d => { near.push(r + d, r - d); });
+  mnShuffle(near).forEach(take);
+
+  // Fallbacks so we always end up with enough unique, non-negative choices
+  const spread = Math.max(10, Math.round(r * 0.2));
+  for (let i = 0; i < 500 && picks.length < count - 1; i++) {
+    take(r + ngRandInt(-spread, spread));
+  }
+  for (let v = 0; picks.length < count - 1; v++) take(v);
+
+  const choices = mnShuffle([r, ...picks]);
+  const positions = MN_POSITIONS[count];
+  const answers = {};
+  positions.forEach((pos, i) => { answers[pos] = choices[i]; });
+  return { answers, correctPos: positions[choices.indexOf(r)] };
+}
+
+function initMathNinjas(container) {
+  let grade = 'kindergarten';
+  let enabledOps = new Set(MN_CONFIG[grade].ops);
+  let numAnswers = 4;
+  let target = 10;
+
+  let phase = 'setup'; // setup | countdown | question | reveal | over
+  let alive = true;
+  let timers = [];
+  let scores = { p1: 0, p2: 0 };
+  let locked = { p1: false, p2: false };
+  let answers = {};
+  let correctPos = null;
+  let currentFact = null;
+  let ui = null;
+
+  function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function later(fn, ms) {
+    const id = setTimeout(() => {
+      timers = timers.filter(t => t !== id);
+      if (alive) fn();
+    }, ms);
+    timers.push(id);
+  }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+  function flash(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
+  function currentOpsPool() {
+    const pool = MN_CONFIG[grade].ops.filter(o => enabledOps.has(o));
+    return pool.length ? pool : MN_CONFIG[grade].ops;
+  }
+
+  /* ---------- Settings screen ---------- */
+  function showSetup() {
+    clearTimers();
+    phase = 'setup';
+    ui = null;
+    container.innerHTML = '';
+    const panel = el('div', 'game-panel mn-setup');
+
+    function group(label, content) {
+      const g = el('div', 'mn-group');
+      g.appendChild(el('div', 'mn-label', label));
+      g.appendChild(content);
+      panel.appendChild(g);
+    }
+    function chipBtn(label, onClick) {
+      const b = el('button', 'chip-btn', label);
+      b.type = 'button';
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    const gradeRow = el('div', 'chip-toggle');
+    const gradeBtns = {};
+    Object.keys(GRADE_LABELS).forEach(key => {
+      gradeBtns[key] = chipBtn(GRADE_LABELS[key], () => {
+        grade = key;
+        enabledOps = new Set(MN_CONFIG[key].ops);
+        refresh();
+      });
+      gradeRow.appendChild(gradeBtns[key]);
+    });
+    group('Grade level', gradeRow);
+
+    const opRow = el('div', 'chip-toggle');
+    const opBtns = {};
+    OP_SYMBOLS.forEach(op => {
+      opBtns[op] = chipBtn(op, () => {
+        if (!MN_CONFIG[grade].ops.includes(op)) return;
+        if (enabledOps.has(op)) {
+          if (enabledOps.size === 1) return; // keep at least one operator on
+          enabledOps.delete(op);
+        } else {
+          enabledOps.add(op);
+        }
+        refresh();
+      });
+      opRow.appendChild(opBtns[op]);
+    });
+    group('Operators', opRow);
+
+    const ansRow = el('div', 'chip-toggle');
+    const ansBtns = {};
+    [2, 3, 4].forEach(n => {
+      ansBtns[n] = chipBtn(String(n), () => { numAnswers = n; refresh(); });
+      ansRow.appendChild(ansBtns[n]);
+    });
+    group('Answer choices', ansRow);
+
+    const legend = el('div', 'mn-legend');
+    const legendKeys = {};
+    ['p1', 'p2'].forEach(p => {
+      const item = el('div', 'mn-legend-item ' + p, MN_NAMES[p]);
+      legendKeys[p] = el('div', 'mn-keys');
+      item.appendChild(legendKeys[p]);
+      legend.appendChild(item);
+    });
+    function renderLegend() {
+      const used = MN_POSITIONS[numAnswers];
+      ['p1', 'p2'].forEach(p => {
+        const box = legendKeys[p];
+        box.innerHTML = '';
+        box.classList.toggle('flat', !used.includes('up')); // no top row when W / ↑ isn't used
+        used.forEach(pos => box.appendChild(el('span', 'mn-keycap mn-pos-' + pos, MN_KEY_LABELS[p][pos])));
+      });
+    }
+    panel.appendChild(legend);
+
+    const stepper = el('div', 'mn-stepper');
+    const minus = el('button', 'mn-step-btn', '−');
+    const plus = el('button', 'mn-step-btn', '+');
+    minus.type = plus.type = 'button';
+    const stepVal = el('div', 'mn-step-val');
+    minus.addEventListener('click', () => { target = Math.max(1, target - 1); refresh(); });
+    plus.addEventListener('click', () => { target = Math.min(50, target + 1); refresh(); });
+    stepper.append(minus, stepVal, plus);
+    group('Stars to win', stepper);
+
+    panel.appendChild(el('div', 'mn-note', 'Two players, one keyboard. Pick the answer that matches your keys. A wrong answer costs a star and locks you out of that question.'));
+
+    const startBtn = el('button', 'mn-btn', 'Start');
+    startBtn.type = 'button';
+    startBtn.addEventListener('click', () => { startBtn.blur(); startGame(); });
+    panel.appendChild(startBtn);
+
+    function refresh() {
+      Object.entries(gradeBtns).forEach(([k, b]) => b.classList.toggle('active', k === grade));
+      OP_SYMBOLS.forEach(op => {
+        const applicable = MN_CONFIG[grade].ops.includes(op);
+        opBtns[op].disabled = !applicable;
+        opBtns[op].classList.toggle('active', applicable && enabledOps.has(op));
+      });
+      [2, 3, 4].forEach(n => ansBtns[n].classList.toggle('active', n === numAnswers));
+      renderLegend();
+      stepVal.textContent = String(target);
+      minus.disabled = target <= 1;
+      plus.disabled = target >= 50;
+    }
+    refresh();
+    container.appendChild(panel);
+  }
+
+  /* ---------- Game screen ---------- */
+  function buildArena() {
+    container.innerHTML = '';
+    const arena = el('div', 'mn-arena');
+
+    const center = el('div', 'mn-center');
+    const goal = el('div', 'mn-goal', `First to ${target} ⭐ wins`);
+    const eq = el('div', 'mn-equation');
+    const line1 = el('div', 'mn-eq-line');
+    const line2 = el('div', 'mn-eq-line mn-eq-result');
+    eq.append(line1, line2);
+    const status = el('div', 'mn-status');
+    center.append(goal, eq, status);
+
+    ui = { line1, line2, status, players: {} };
+    const cards = {};
+    ['p1', 'p2'].forEach(p => {
+      const card = el('div', 'mn-player ' + p);
+      card.appendChild(el('div', 'mn-pname', MN_NAMES[p]));
+      const score = el('div', 'mn-score');
+      score.appendChild(el('span', '', '⭐'));
+      const count = el('span', 'mn-count', '0');
+      score.appendChild(count);
+      const track = el('div', 'mn-track');
+      const fill = el('div', 'mn-fill');
+      track.appendChild(fill);
+      const pstatus = el('div', 'mn-pstatus');
+      const pad = el('div', 'mn-pad');
+      const cells = {};
+      MN_POS_ORDER.forEach(pos => {
+        const cell = el('div', 'mn-cell mn-pos-' + pos + ' off');
+        cell.appendChild(el('span', 'mn-key', MN_KEY_LABELS[p][pos]));
+        const val = el('span', 'mn-val');
+        cell.appendChild(val);
+        pad.appendChild(cell);
+        cells[pos] = { cell, val };
+      });
+      card.append(score, track, pstatus, pad);
+      cards[p] = card;
+      ui.players[p] = { score, count, fill, pstatus, pad, cells };
+    });
+    arena.append(cards.p1, center, cards.p2);
+    container.appendChild(arena);
+  }
+
+  function updateScores(animate) {
+    ['p1', 'p2'].forEach(p => {
+      const pl = ui.players[p];
+      pl.count.textContent = String(scores[p]);
+      pl.fill.style.width = Math.min(100, (scores[p] / target) * 100) + '%';
+    });
+    if (animate) flash(ui.players[animate.player].score, animate.kind);
+  }
+
+  function setEquation(a, op, b) {
+    ui.line1.innerHTML = '';
+    ui.line1.classList.remove('big');
+    const opSpan = el('span', 'mn-op', op);
+    ui.line1.append(String(a), ' ', opSpan, ' ', String(b));
+    ui.line2.textContent = '= ?';
+  }
+
+  function showBig(txt) {
+    ui.line1.textContent = txt;
+    ui.line1.classList.add('big');
+    ui.line2.textContent = '';
+  }
+
+  function resetPads(blank) {
+    ['p1', 'p2'].forEach(p => {
+      const pl = ui.players[p];
+      pl.pad.classList.remove('locked');
+      pl.pstatus.textContent = '';
+      MN_POS_ORDER.forEach(pos => {
+        const { cell, val } = pl.cells[pos];
+        cell.className = 'mn-cell mn-pos-' + pos;
+        if (blank || !(pos in answers)) {
+          cell.classList.add('off');
+          val.textContent = '';
+        } else {
+          val.textContent = String(answers[pos]);
+        }
+      });
+    });
+  }
+
+  function startGame() {
+    clearTimers();
+    scores = { p1: 0, p2: 0 };
+    locked = { p1: false, p2: false };
+    answers = {};
+    correctPos = null;
+    buildArena();
+    updateScores();
+    runCountdown();
+  }
+
+  function runCountdown() {
+    phase = 'countdown';
+    resetPads(true);
+    ui.status.textContent = 'Get ready, ninjas!';
+    const seq = ['3', '2', '1', 'GO!'];
+    seq.forEach((txt, i) => later(() => showBig(txt), i * 700));
+    later(nextQuestion, seq.length * 700 + 100);
+  }
+
+  function nextQuestion() {
+    currentFact = mnGenFact(grade, currentOpsPool());
+    const set = mnMakeChoices(currentFact, numAnswers);
+    answers = set.answers;
+    correctPos = set.correctPos;
+    locked = { p1: false, p2: false };
+    resetPads(false);
+    setEquation(currentFact.a, currentFact.op, currentFact.b);
+    ui.status.textContent = 'Pick the answer!';
+    phase = 'question';
+  }
+
+  function markCorrect(winner) {
+    ['p1', 'p2'].forEach(p => {
+      const cell = ui.players[p].cells[correctPos].cell;
+      cell.classList.add('correct');
+      if (p === winner) flash(cell, 'winner');
+    });
+    ui.line2.textContent = '= ' + currentFact.result;
+  }
+
+  function handleAnswer(player, pos) {
+    const other = player === 'p1' ? 'p2' : 'p1';
+    const pl = ui.players[player];
+
+    if (pos === correctPos) {
+      phase = 'reveal';
+      scores[player]++;
+      markCorrect(player);
+      pl.pstatus.textContent = '+1 ⭐ Got it!';
+      ui.status.textContent = `${MN_NAMES[player]} got it!`;
+      updateScores({ player, kind: 'bump' });
+      if (scores[player] >= target) later(() => endGame(player), 900);
+      else later(nextQuestion, 1400);
+      return;
+    }
+
+    const hadStar = scores[player] > 0;
+    scores[player] = Math.max(0, scores[player] - 1);
+    locked[player] = true;
+    pl.cells[pos].cell.classList.add('wrong');
+    pl.pad.classList.add('locked');
+    pl.pstatus.textContent = hadStar ? '−1 ⭐ Locked out' : 'Locked out';
+    updateScores({ player, kind: 'shake' });
+
+    if (locked.p1 && locked.p2) {
+      phase = 'reveal';
+      markCorrect(null);
+      ui.status.textContent = `Nobody got it. The answer was ${currentFact.result}.`;
+      later(nextQuestion, 1800);
+    } else {
+      ui.status.textContent = `${MN_NAMES[player]} missed. ${MN_NAMES[other]}, take it!`;
+    }
+  }
+
+  async function endGame(winner) {
+    phase = 'over';
+    const choice = await showMessageBox(
+      `🌟 ${MN_NAMES[winner]} wins!\n${MN_NAMES.p1}: ${scores.p1}   ${MN_NAMES.p2}: ${scores.p2}`,
+      ['Rematch', 'Back to Settings']
+    );
+    if (!alive) return;
+    if (choice === 0) startGame();
+    else showSetup();
+  }
+
+  function onKeyDown(e) {
+    if (!alive || e.ctrlKey || e.metaKey || e.altKey) return;
+    const p1pos = MN_KEYS.p1[e.code];
+    const p2pos = MN_KEYS.p2[e.code];
+    if (!p1pos && !p2pos) return;
+    if (phase === 'setup') return;                 // let arrows scroll normally on the settings screen
+    if (document.body.classList.contains('msgbox-open')) return;
+    e.preventDefault();                            // stop arrow keys from scrolling mid-game
+    if (e.repeat || phase !== 'question') return;
+    const player = p1pos ? 'p1' : 'p2';
+    const pos = p1pos || p2pos;
+    if (locked[player] || !(pos in answers)) return;
+    handleAnswer(player, pos);
+  }
+  document.addEventListener('keydown', onKeyDown);
+
+  showSetup();
+
+  return function cleanup() {
+    alive = false;
+    document.removeEventListener('keydown', onKeyDown);
+    clearTimers();
+  };
 }
 
 

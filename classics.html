@@ -1050,11 +1050,12 @@ function initPong(container) {
       gameOver = true;
       const leftName = mode === '2p' ? 'Player 1' : 'You';
       const rightName = mode === '2p' ? 'Player 2' : 'Computer';
-      winnerText = (leftScore > rightScore ? leftName : rightName) + ' wins! 🎉';
+      winnerText = (leftScore > rightScore ? leftName : rightName);
+      winnerText += (winnerText === 'You' ? ' win! 🎉' : ' wins! 🎉');
       status.textContent = winnerText + ` (${leftScore} - ${rightScore})`;
       return;
     }
-    startServe(who === 'left'); // serve toward whoever just lost the point
+    startServe(who === 'right'); // serve toward whoever just lost the point
     status.textContent = `${leftScore} - ${rightScore}`;
   }
 
@@ -1132,7 +1133,7 @@ function initBreakout(container) {
   const MAX_BALL_SPEED = 480;
   const HUMAN_PADDLE_SPEED = 360; // px/sec, for keyboard control
   const SERVE_DELAY = 0.5;        // seconds the ball waits on the paddle before launch
-  const SUPER_BALL_DURATION = 8;  // seconds
+  const SUPER_BALL_DURATION = 10;  // seconds
 
   const DIFFICULTY = {
     easy:   { paddleW: 92, ballSpeed: 190, lives: 4 },
@@ -1148,34 +1149,93 @@ function initBreakout(container) {
     5: '#f52dff',
     6: '#ff2d39',
   };
-  const POWER_COLOR = '#ffd23f';
-  const LIFE_COLOR = '#3ddc97';
+  const POWER_COLOR = '#f9b49a';
+  const BOMB_COLOR = '#f9b49a';
+  const LIFE_COLOR = '#f9b49a';
 
   // Block layouts: one row per line, one character per block column.
-  // '0' = empty, '1'-'6' = a block with that many hit points (and that
-  // tier's color), 'x' = a power-up block (always breaks in one hit and
-  // triggers Super Ball mode), '+' = a power-up block that adds one life.
-  // Add more strings here for more variety - one is picked at random
-  // every new game / restart / difficulty change.
+  // '0' = empty
+  // '1'-'6' = a block with that many hit points (and that tier's color)
+  // 'x' = a power-up block that triggers Super Ball mode
+  // 'b' = a bomb block that destroys all surrounding blocks
+  // '+' = a power-up block that adds one life
+  // Add more strings here for more variety - one is picked at random every new game / restart / difficulty change.
   const LAYOUTS = [
-`11x1111111
-22222+2222
+`x+111111+x
+2222222222
 3333333333
-4444444x44
-55+5555555
+4444444444
+55b5555b55
 6666666666`,
-`1234554321
-x34566543x
-3456+16543
-4561221654
+`+1x1+111+1x1+
+1666161116661
+1611161111611
+1661161111611
+1611161111611
+1666166616661`,
+`+1x1+11+1x1+
+666616666161
+161616611616
+161666661616
+161616611616
+161616666161`,
+`+23455432+
+2345665432
+3456116543
+456x22x654
 5612332165
-612344+216`,
-`12345612+4
-2345612345
-3456x23456
+6b234432b6`,
+`1234561234
+23456b2345
+3456123456
 456+234561
-5x12345612
-6123456123`
+56x23456b2
+6+23456123`,
+`0x0060+0600x0
+0006660666000
+0000600060000
+0000000000000
+0006000006000
+0000600060000
+0000066600000`,
+`033333x333330
+0000000000000
+0444440444440
+000+00000+000
+0555550555550
+0000000000000
+0666660666660`,,
+`5050505050505
+0303030303030
+101010x010101
+0303030303030
+5050505050505`,
+`6
+5
+4
+3
+2
+1`,
+`6+6+6
+52525
+43434
+34343
+25252
+16x61`,
+`22222
+24442
+24642
+24442
+22222`,
+`55555
+53335
+53+35
+53335
+55555`,
+`6116
+1661
+1661
+6116`
   ];
 
   let difficulty = 'medium';
@@ -1294,6 +1354,7 @@ x34566543x
         const ch = lines[r][c] || '0';
         if (ch === '0') row.push(null);
         else if (ch === 'x' || ch === 'X') row.push({ hp: 1, power: 'super' });
+        else if (ch === 'b' || ch === 'B') row.push({ hp: 1, power: 'bomb' });
         else if (ch === '+') row.push({ hp: 1, power: 'life' });
         else {
           const hp = parseInt(ch, 10);
@@ -1461,6 +1522,8 @@ x34566543x
       grid[r][c] = null;
       activateSuperBall();
       score += 5;
+    } else if (block.power === 'bomb') {
+      explodeBomb(r, c);
     } else if (block.power === 'life') {
       grid[r][c] = null;
       lives++;
@@ -1481,6 +1544,27 @@ x34566543x
     if (allBlocksCleared()) endGame(true);
   }
 
+  function explodeBomb(r, c) {
+    for (let tr = r-1; tr < r+2; tr++) {
+      for (let tc = c-1; tc < c+2; tc++) {
+        try{
+          tb = grid[tr][tc];
+          if (tb) {
+            score += tb.hp * 10;
+            grid[tr][tc] = null;
+          }
+        } catch (err) {
+          // empty grid space, no block exists
+        }
+      }
+    }
+  }
+
+  function activateSuperBall() {
+    superActive = true;
+    superTimeLeft = SUPER_BALL_DURATION;
+  }
+
   function allBlocksCleared() {
     for (let r = 0; r < blockRows; r++) {
       for (let c = 0; c < blockCols; c++) {
@@ -1488,11 +1572,6 @@ x34566543x
       }
     }
     return true;
-  }
-
-  function activateSuperBall() {
-    superActive = true;
-    superTimeLeft = SUPER_BALL_DURATION;
   }
 
   function checkPaddleCollision() {
@@ -1530,7 +1609,7 @@ x34566543x
   function updateStatus() {
     if (gameOver) return;
     const superNote = superActive ? `  ⚡ Super Ball! (${Math.ceil(superTimeLeft)}s)` : '';
-    status.textContent = `Score: ${score}   Lives: ${lives}${superNote}`;
+    status.textContent = `Score: ${score} | Balls: ${lives}${superNote}`;
   }
 
   function draw() {
@@ -1544,9 +1623,10 @@ x34566543x
         const block = grid[r][c];
         if (!block) continue;
         const rect = blockRect(r, c);
-        ctx.fillStyle = block.power === 'super' ? POWER_COLOR
-          : block.power === 'life' ? LIFE_COLOR
-          : TIER_COLORS[block.hp];
+        //ctx.fillStyle = block.power === 'super' ? POWER_COLOR
+        //  : block.power === 'life' ? LIFE_COLOR
+        //  : TIER_COLORS[block.hp];
+        ctx.fillStyle = TIER_COLORS[block.hp];
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
         ctx.strokeStyle = 'rgba(23, 21, 51, 0.55)';
         ctx.lineWidth = 1;
@@ -1554,11 +1634,21 @@ x34566543x
         if (block.power === 'super') {
           ctx.fillStyle = '#171533';
           ctx.font = "bold 11px 'Baloo 2', sans-serif";
+          ctx.filter = "sepia(100%) saturate(500%)";
           ctx.fillText('⚡', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
-        } else if (block.power === 'life') {
+          ctx.filter = "none";
+        } else if (block.power === 'bomb') {
           ctx.fillStyle = '#171533';
           ctx.font = "bold 11px 'Baloo 2', sans-serif";
-          ctx.fillText('❤', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+          ctx.filter = "sepia(100%) saturate(300%)";
+          ctx.fillText('💥', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+          ctx.filter = "none";
+        } else if (block.power === 'life') {
+          ctx.fillStyle = '#171533';
+          ctx.font = "bold 10px 'Baloo 2', sans-serif";
+          ctx.filter = "sepia(100%) saturate(300%)";
+          ctx.fillText('🟠', rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+          ctx.filter = "none";
         } else if (block.hp >= 2) {
           ctx.fillStyle = 'rgba(23, 21, 51, 0.65)';
           ctx.font = "bold 10px 'Baloo 2', sans-serif";
@@ -1643,7 +1733,7 @@ function initBananaChase(container) {
   const SPIDER_TICK_MS = 340;   // roughly half the speed of the original single shared tick (170ms)
   const SPIDER_WAKE_SCORE = 10; // spiders stay put until this many bananas are collected
   const SPIDER_RANDOM_CHANCE = 0.15;
-  const SPIDER_COUNTS = { easy: 1, medium: 3, hard: 5 };
+  const SPIDER_COUNTS = { easy: 1, medium: 2, hard: 3 };
   const WATERMELON_DURATION_MS = 6000; // how long spiders stay scared
   const DIRS = [{ x: 0, y: -1 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 1, y: 0 }];
 
@@ -1651,62 +1741,116 @@ function initBananaChase(container) {
   // chosen at random on every new game / restart / difficulty change.
   const MAPS = [
 `###################
-#wbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbsbsbsbsbsbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbmbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbw#
+#w b b b b b b b w#
+# ##b#b#####b#b## #
+#b b # b # b # b b#
+####b###b#b###b####
+#### # b b b # ####
+####b#b## ##b#b####
+#### b #s s# b ####
+# b b#b# s #b#b b #
+#b## # ##### # ##b#
+# b#b#b  m  b#b#b #
+## # # ##### # # ##
+# b#b b b#b b b#b #
+#b###### # ######b#
+#wb b b b b b b bw#
 ###################`,
 `###################
-#bbbbbbbbbbbbbbbbw#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-bbbbbsbsbsbsbsbbbbb
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbmbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#wbbbbbbbbbbbbbbbb#
+#w b b b b b b b w#
+# ##b#b#####b#b## #
+#b b # b # b # b b#
+# ##b###b#b###b## #
+#b b # b b b # b b#
+####b#b## ##b#b####
+ b b b #s s# b b b
+####b#b# s #b#b####
+## b # ##### # b ##
+##b#b#b  m  b#b#b##
+## # # ##### # # ##
+# b#b b b#b b b#b #
+#b###### # ###### #
+#wb b b b b b b bw#
 ###################`,
-`#########b#########
-#wbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-bbbbbbbbbbbbbbbbbbb
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbsbsbsbsbsbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbmbbbbbbbb#
-#b#b#b#b#b#b#b#b#b#
-#bbbbbbbbbbbbbbbbw#
-#########b#########`
+`######### #########
+#wb b b # # b b bw#
+#b#####b b b#####b#
+# # b # ### # b # #
+#b#b#b#b # b#b#b#b#
+# b # ##b#b## # b #
+###b#b b b b b#b###
+### ##b## ##b## ###
+#b b b #s s# b b b#
+# ##b#b# s #b#b## #
+#b## # ##### # ##b#
+# b#b#b  m  b#b#b #
+## # # ##### # # ##
+##b#b b b#b b b#b##
+#b b ### # ### b b#
+# ##### b b ##### #
+#w b b b#b#b b b w#
+######### #########`,
+`######### #########
+#w b b b b b b b w#
+# ##### #   ##### #
+#b#    b#b b  #  b#
+# ###   #     #   #
+#b#    b#b b  #  b#
+# ##### ### ##### #
+#b b b       b b b#
+####b#b## ##b#b####
+ b b # #sss# # b b
+####b#b#####b#b####
+#b b b   m   b b b#
+# ### # # ###  #  #
+#b # b# #b#  b# #b#
+#  #  ### ##  # # #
+#b # b# #b#  b# #b#
+#  #  # # ###  #  #
+#w b b b b b b b w#
+######### #########`,
+`##### ######### #####
+#b b b b b#b b b b b#
+# ##### # # ### ### #
+#b  #   #b#b#      b#
+# # # ### # # ### ###
+ b# #w   b#b   w  #b
+### # ##### ### # # #
+#b       b#b    #  b#
+# ### ### # # # ### #
+#b b b b s#s b#b b b#
+#####################
+#b b b b s#m b b b b#
+# ### ### # ### ### #
+#b  #    b#b    #  b#
+# # # ### # # # # ###
+ b#  w   b#b# #w#  b
+# # ##### # # # # # #
+#b#     #b#b      #b#
+# # ### # # # ### # #
+#b b#b b b#b b b#b b#
+##### ######### #####`,
+`#####################
+ b b b b#####b b b b
+# # # # b###b # # # #
+#b b#b # b#b # b#b b#
+# # b#b # b # b#b # #
+#b # b#b # # b#b # b#
+##b # b#b w b#b # b##
+###b # b#####b # b###
+####b # b b b # b####
+#####b b## ##b b#####
+#########sss#########
+#####   ## ##   #####
+####  #       #  ####
+###  ## ##### ##  ###
+##  ### # m # ###  ##
+#  ##   # # #   ##  #
+# ### # # # # # ### #
+#     #   #   #     #
+# ##### ##### ##### #
+ b b b b b b b b b b
+#####################`
   ];
 
   let difficulty = 'medium';
@@ -1720,8 +1864,8 @@ bbbbbbbbbbbbbbbbbbb
   const diffRow = document.createElement('div');
   diffRow.className = 'chip-toggle';
   const easyBtn = makeChip('Easy (1 spider)', () => setDifficulty('easy'));
-  const mediumBtn = makeChip('Medium (3 spiders)', () => setDifficulty('medium'));
-  const hardBtn = makeChip('Hard (5 spiders)', () => setDifficulty('hard'));
+  const mediumBtn = makeChip('Medium (2 spiders)', () => setDifficulty('medium'));
+  const hardBtn = makeChip('Hard (3 spiders)', () => setDifficulty('hard'));
   const diffBtns = { easy: easyBtn, medium: mediumBtn, hard: hardBtn };
   diffRow.appendChild(easyBtn);
   diffRow.appendChild(mediumBtn);
@@ -2055,7 +2199,7 @@ bbbbbbbbbbbbbbbbbbb
     if (score < SPIDER_WAKE_SCORE) {
       status.textContent = `Collect ${SPIDER_WAKE_SCORE - score} more before the spiders wake up! Score: ${score}`;
     } else if (scaredActive) {
-      status.textContent = `🍉 Spiders are running scared! Score: ${score}`;
+      status.textContent = `☠️ Spiders are running scared! Score: ${score}`;
     } else {
       status.textContent = `Bananas collected: ${score}`;
     }
@@ -2073,10 +2217,10 @@ bbbbbbbbbbbbbbbbbbb
   }
 
   function draw() {
-    ctx.fillStyle = '#171533';
+    ctx.fillStyle = '#ffcf8e';
     ctx.fillRect(0, 0, SIZE_W, SIZE_H);
 
-    ctx.fillStyle = '#2a2560';
+    ctx.fillStyle = '#07760e';
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         if (maze[r][c] === 1) ctx.fillRect(c * CELL + 1, r * CELL + 1, CELL - 2, CELL - 2);
@@ -2097,7 +2241,7 @@ bbbbbbbbbbbbbbbbbbb
     });
 
     ctx.font = `${Math.floor(CELL * 0.85)}px sans-serif`;
-    spiders.forEach(s => ctx.fillText(scaredActive ? '👻' : '🕷️', s.x * CELL + CELL / 2, s.y * CELL + CELL / 2));
+    spiders.forEach(s => ctx.fillText(scaredActive ? '☠️' : '🕷️', s.x * CELL + CELL / 2, s.y * CELL + CELL / 2));
 
     ctx.font = `${Math.floor(CELL * 0.9)}px sans-serif`;
     ctx.fillText('🐒', monkey.x * CELL + CELL / 2, monkey.y * CELL + CELL / 2);
@@ -2695,12 +2839,12 @@ function initBattleship(container) {
    on their own scorecard; higher total wins.
    ========================================================= */
 const YZ_ANIMALS = [
-  { id: 'monkey', icon: '🐵', name: 'Monkeys' },
-  { id: 'dog', icon: '🐶', name: 'Dogs' },
   { id: 'cat', icon: '🐱', name: 'Cats' },
-  { id: 'lion', icon: '🦁', name: 'Lions' },
+  { id: 'dog', icon: '🐶', name: 'Dogs' },
+  { id: 'fox', icon: '🦊', name: 'Foxes' },
   { id: 'frog', icon: '🐸', name: 'Frogs' },
   { id: 'panda', icon: '🐼', name: 'Pandas' },
+  { id: 'pig', icon: '🐷', name: 'Pigs' },
 ];
 
 function initAnimalYum(container) {
